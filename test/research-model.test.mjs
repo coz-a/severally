@@ -14,6 +14,7 @@ fs.writeFileSync(
     consultants: {
       gpt: { cli: 'codex', model: 'gpt-6-astra', research_model: 'gpt-6.1-sol' },
       opus: { cli: 'claude-code', model: 'claude-opus-5-5' },
+      ds: { cli: 'opencode', model: 'opencode/deepseek-v4.1-flash-free', research: false },
     },
   }),
 );
@@ -21,6 +22,7 @@ sandboxEnv({ SEVERALLY_CONFIG: cfgFile });
 const { JobManager } = await import('../src/jobs.mjs');
 const { buildConsultants, forMode } = await import('../src/consultants.mjs');
 const { limitsSummary, consultantByName } = await import('../src/policy.mjs');
+const { parseRequest, RequestError } = await import('../src/schema.mjs');
 
 const research = (over = {}) => {
   const { context, ...rest } = reviewRequest();
@@ -73,4 +75,26 @@ test('research_model must be a non-empty string', () => {
   assert.match(problemsFor(5), /research_model: must be a string/);
   assert.match(problemsFor('  '), /research_model: must not be empty/);
   assert.equal(problemsFor('gpt-6.1-sol'), '');
+});
+
+test('a consultant with research: false is left out of "all" and refused by name, for research only', () => {
+  assert.deepEqual(parseRequest(research({ target: undefined, targets: ['all'] })).targets, ['gpt', 'opus']);
+  assert.deepEqual(parseRequest(reviewRequest({ target: undefined, targets: ['all'] })).targets, ['gpt', 'opus', 'ds']);
+  assert.equal(parseRequest(reviewRequest({ target: 'ds' })).target, 'ds');
+  assert.throws(
+    () => parseRequest(research({ target: 'ds' })),
+    (err) =>
+      err instanceof RequestError &&
+      err.code === 'target_unavailable' &&
+      /not used for research.*for research: gpt, opus/.test(err.message),
+  );
+  // A follow-up that inherits research is held to the same rule.
+  assert.throws(
+    () => parseRequest({ target: 'ds', question: 'more?' }, { isFollowup: true, parentMode: 'research' }),
+    (err) => err instanceof RequestError && err.code === 'target_unavailable',
+  );
+  const problems = buildConsultants({ consultants: { x: { cli: 'codex', model: 'gpt-6-astra', research: 'no' } } }).problems.join(
+    '\n',
+  );
+  assert.match(problems, /research: must be true or false/);
 });

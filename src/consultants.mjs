@@ -18,6 +18,7 @@
  * @property {string | null} fallbackModel
  * @property {string | null} researchModel the model a research round runs instead of `model`
  * @property {string | null} researchVendor
+ * @property {boolean} research false: this consultant is left out of research rounds
  * @property {string | null} vendor
  * @property {boolean} enabled
  * @property {string | null} note
@@ -344,6 +345,7 @@ const CONSULTANT_KEYS = [
   'max_budget_usd',
   'fallback_model',
   'research_model',
+  'research',
   'vendor',
   'enabled',
   'note',
@@ -477,7 +479,8 @@ export function buildConsultants(config) {
       for (const k of ['effort', 'fallback_model', 'research_model', 'vendor', 'note']) {
         if (def[k] !== undefined && typeof def[k] !== 'string') problems.push(`${at}.${k}: must be a string`);
       }
-      if (def.enabled !== undefined && typeof def.enabled !== 'boolean') problems.push(`${at}.enabled: must be true or false`);
+      for (const k of ['enabled', 'research'])
+        if (def[k] !== undefined && typeof def[k] !== 'boolean') problems.push(`${at}.${k}: must be true or false`);
       for (const k of ['timeout_ms', 'max_budget_usd']) {
         if (def[k] !== undefined && !(typeof def[k] === 'number' && Number.isFinite(def[k])))
           problems.push(`${at}.${k}: must be a number`);
@@ -522,6 +525,7 @@ export function buildConsultants(config) {
  * @property {unknown} [max_budget_usd]
  * @property {unknown} [fallback_model]
  * @property {unknown} [research_model]
+ * @property {unknown} [research]
  * @property {unknown} [vendor]
  * @property {unknown} [enabled]
  * @property {unknown} [note]
@@ -545,6 +549,7 @@ function make(name, def) {
     maxBudgetUsd: typeof def.max_budget_usd === 'number' ? clamp(def.max_budget_usd, 0.05, 20) : null,
     fallbackModel: typeof def.fallback_model === 'string' && def.fallback_model.trim() !== '' ? def.fallback_model.trim() : null,
     researchModel,
+    research: def.research !== false,
     researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
     vendor: vendorOf(model, def.vendor),
     enabled: def.enabled !== false,

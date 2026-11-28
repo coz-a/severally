@@ -1014,7 +1014,8 @@ function buildConsultants(config2) {
       for (const k of ["effort", "fallback_model", "research_model", "vendor", "note"]) {
         if (def[k] !== void 0 && typeof def[k] !== "string") problems.push(`${at}.${k}: must be a string`);
       }
-      if (def.enabled !== void 0 && typeof def.enabled !== "boolean") problems.push(`${at}.enabled: must be true or false`);
+      for (const k of ["enabled", "research"])
+        if (def[k] !== void 0 && typeof def[k] !== "boolean") problems.push(`${at}.${k}: must be true or false`);
       for (const k of ["timeout_ms", "max_budget_usd"]) {
         if (def[k] !== void 0 && !(typeof def[k] === "number" && Number.isFinite(def[k])))
           problems.push(`${at}.${k}: must be a number`);
@@ -1062,6 +1063,7 @@ function make(name, def) {
     maxBudgetUsd: typeof def.max_budget_usd === "number" ? clamp(def.max_budget_usd, 0.05, 20) : null,
     fallbackModel: typeof def.fallback_model === "string" && def.fallback_model.trim() !== "" ? def.fallback_model.trim() : null,
     researchModel,
+    research: def.research !== false,
     researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
     vendor: vendorOf(model, def.vendor),
     enabled: def.enabled !== false,
@@ -1131,6 +1133,7 @@ var init_consultants = __esm({
       "max_budget_usd",
       "fallback_model",
       "research_model",
+      "research",
       "vendor",
       "enabled",
       "note"
@@ -36907,6 +36910,26 @@ function parseRequest(raw, { isFollowup = false, parentMode = null, groupFollowu
       "counterpoints_required"
     );
   }
+  if (req.mode === "research") {
+    const forResearch = () => availableConsultants().filter((c) => c.research).map((c) => c.name).join(", ") || "none";
+    const kept = chosen.filter((c) => c.research);
+    if (!isAll[0] && kept.length < chosen.length) {
+      throw new RequestError(
+        `consultant ${chosen.filter((c) => !c.research).map((c) => JSON.stringify(c.name)).join(", ")} is not used for research (research: false in the configuration); for research: ${forResearch()}`,
+        "target_unavailable"
+      );
+    }
+    if (!kept.length) {
+      throw new RequestError(
+        "no available consultant is used for research: every one has research: false in the configuration",
+        "target_unavailable"
+      );
+    }
+    req.targets = kept.map((c) => c.name);
+    req.target = /** @type {string} */
+    req.targets[0];
+    req.fanout = req.targets.length > 1;
+  }
   if (req.context.expose_from_parent && !isFollowup) {
     throw new RequestError(
       "context.expose_from_parent copies what an earlier round exposed, so it needs followup_to; name the files in context.expose_paths on a first round",
@@ -43621,7 +43644,9 @@ Writes, MCP and further agents are denied. Codex has a read-only shell. network:
 A chain permits ${POLICY.maxRounds} rounds; spend follow-ups on deciding divergences.`;
     startDescription = `Start one consultant (target) or several (targets); returns job_id or group_id immediately.
 Available (name: CLI, model):
-${availableConsultants().map((c) => `          ${c.name}: ${c.cli}, ${c.model}${c.researchModel ? ` (research: ${c.researchModel})` : ""}`).join("\n") || "          (none -- no consultant CLI is installed)"}
+${availableConsultants().map(
+      (c) => `          ${c.name}: ${c.cli}, ${c.model}${c.research ? c.researchModel ? ` (research: ${c.researchModel})` : "" : " (not for research)"}`
+    ).join("\n") || "          (none -- no consultant CLI is installed)"}
 Pass the user's name/CLI/vendor/model wording; target_ambiguous lists candidates, target_unavailable lists available ones.
 For a user's second-opinion request without a named consultant, use targets: ["all"]; for a named consultant, use target.
 targets: ["all"] asks every available consultant, including your CLI (marked same lineage). Each gets an identical

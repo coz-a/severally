@@ -116,7 +116,8 @@ there is no need to repeat the question's premises there. Code questions still n
   that name no URL and the searches the CLI reported running, and says so with the answer when a finding has no
   source or fewer than five searches were run. A `research` request with `network` off is refused, and Codex
   searches the live web for it instead of its cached index. A consultant can run a different model for research:
-  set `research_model` on it in the config file. What a consultant may read and do is the same as
+  set `research_model` on it in the config file. `research: false` keeps a consultant out of research rounds while
+  it goes on giving advice. What a consultant may read and do is the same as
   in the other modes.
 
 A follow-up starts a fresh CLI session, with a brief assembled from the saved question, answer and checks;
