@@ -47,6 +47,7 @@ const O = POLICY.output;
  * @property {NextCheck[]} next_checks
  * @property {RemainingDisagreement[]} remaining_disagreements
  * @property {Reference[]} references
+ * @property {string | null} [report] research only: the Markdown write-up.
  */
 
 /**
@@ -189,9 +190,11 @@ function mapList(raw, fields, { requiredField, idPrefix = null }) {
 
 /**
  * @param {Record<string, unknown> | string} raw  parsed JSON object, or raw text to mine one out of
+ * @param {{ mode?: string | null }} [opts]  the round's mode: research answers carry a report
  * @returns {{result: ConsultResult, quality: import('./store.mjs').Quality}}
  */
-export function normalizeResult(raw) {
+export function normalizeResult(raw, { mode = null } = {}) {
+  const research = mode === 'research';
   const objIn = typeof raw === 'string' ? extractJson(raw) : raw;
   if (!objIn || typeof objIn !== 'object' || Array.isArray(objIn)) {
     throw new OutputError('consultant did not return a JSON object', typeof raw === 'string' ? raw.slice(0, 2000) : String(raw));
@@ -273,6 +276,7 @@ export function normalizeResult(raw) {
           : { title: clampText(r, 300), url: null, relevance: null },
       )
       .filter((r) => r.title || r.url),
+    ...(research ? { report: clampText(src.report, O.reportMax) } : {}),
   };
 
   // The lists are cut to O.listMax before anything else looks at them; say how
@@ -286,7 +290,7 @@ export function normalizeResult(raw) {
 
   /** @type {Record<string, unknown>} */
   const fields = result;
-  const missing = RESULT_KEYS.filter((k) => {
+  const missing = [...RESULT_KEYS, ...(research ? ['report'] : [])].filter((k) => {
     const v = fields[k];
     return v === null || v === undefined || (Array.isArray(v) && v.length === 0);
   });
@@ -301,6 +305,13 @@ export function normalizeResult(raw) {
       missing_sections: missing,
       findings_without_grounds: groundless,
       unsourced: result.references.length === 0,
+      // A researched fact names where it was read; one that does not is recollection.
+      ...(research
+        ? {
+            findings_without_source: result.findings.filter((f) => !/https?:\/\//.test(f.grounds ?? '')).length,
+            ...(typeof src.report === 'string' && src.report.trim().length > O.reportMax ? { report_truncated: true } : {}),
+          }
+        : {}),
       ...(Object.keys(listTruncated).length ? { list_truncated: listTruncated } : {}),
     },
   };

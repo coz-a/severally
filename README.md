@@ -120,6 +120,9 @@ change:
   consultant, a fresh session of your own CLI included. That is one consultation's quota per consultant.
 - The agent also consults without being asked: when an investigation stalls, when two options look equally
   good, and before asking you to approve a hard-to-reverse change.
+- Ask for something to be researched ("have everyone research how X handles Y") and each consultant
+  investigates it on the web: it searches, opens the sources, and returns the facts it found with their URLs
+  and a longer report. This takes longer and uses more quota than asking for advice.
 
 What comes back to you is the lead's report, not the consultants' answers as they arrived: what it checked and
 what that showed, what it recommends, and what is still unverified. The [example](docs/how-it-works.md#example) shows one.

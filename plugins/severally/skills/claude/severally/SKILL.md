@@ -1,6 +1,6 @@
 ---
 name: severally
-description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex or Antigravity or OpenCode through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "get GPT to review this", "gptと相談して", "gptにレビューしてもらって", "ask Gemini", "get Gemini to review this", "Geminiと相談して", "Geminiにレビューしてもらって", "ask DeepSeek", "get DeepSeek to review this", "DeepSeekに聞いて", "DeepSeekにレビューしてもらって", "ask GLM", "get GLM to review this", "GLMに聞いて", "GLMにレビューしてもらって", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "両方に相談して", "ask everyone", "ask both", "second opinion", "セカンドオピニオン").
+description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex or Antigravity or OpenCode through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "get GPT to review this", "gptと相談して", "gptにレビューしてもらって", "ask Gemini", "get Gemini to review this", "Geminiと相談して", "Geminiにレビューしてもらって", "ask DeepSeek", "get DeepSeek to review this", "DeepSeekに聞いて", "DeepSeekにレビューしてもらって", "ask GLM", "get GLM to review this", "GLMに聞いて", "GLMにレビューしてもらって", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "両方に相談して", "ask everyone", "ask both", "みんなに調べてもらって", "have everyone research this", "second opinion", "セカンドオピニオン").
 allowed-tools: mcp__plugin_severally_severally__consult_get mcp__severally__consult_get mcp__plugin_severally_severally__consult_list mcp__severally__consult_list mcp__plugin_severally_severally__consult_record mcp__severally__consult_record mcp__plugin_severally_severally__consult_export mcp__severally__consult_export mcp__plugin_severally_severally__consult_cancel mcp__severally__consult_cancel
 ---
 
@@ -39,6 +39,7 @@ Use the premises already available in the conversation; do not make the user fil
    A self-contained question needs no files. Put extra premises in `context.facts`, test output or logs in
    `context.artifacts`. Leave `mode` out: facts imply explore, a `proposal` implies review, opposing
    `counterpoints` imply debate. Ask for one decision, not a broad investigation that may exhaust the timeout.
+   When the user wants something looked up on the web with sources, that is the research mode: see `reference.md`.
    Inspect `files_exposed` and, when present, `exposed_material` in the start result: its totals give file count
    and bytes, its entries show the selected paths, and `skipped` gives exclusions and reasons. For a code question, zero files, skipped or
    deleted files, or a size-limit error need attention. Select replacements or a smaller set; missing material

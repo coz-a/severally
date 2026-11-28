@@ -18,11 +18,28 @@ decision you will have to justify later, for a follow-up, or for the details of 
 | `explore` | a self-contained question; optional objective, constraints and facts; **not your preferred solution** | independent options, alternative framings of the problem, blind spots |
 | `review` | your current proposal **and the reasoning behind it** | weaknesses, counterexamples, concrete improvements, the conditions under which it holds |
 | `debate` | the disputed point, your position, the other side's claims, the extra evidence | what would change the judgement, how to test it, what disagreement remains |
+| `research` | a question to be answered from the web; optional facts, and a proposal if a claim is to be checked | facts found, each with the URL it rests on; what could not be established; a long `report` |
 
 Left out, `mode` is read from the context: no `context.proposal` is `explore`, a proposal is `review`, a
 proposal with `context.counterpoints` is `debate`, and a follow-up keeps its chain's mode. A mode you pass is
 checked as given: the server rejects a first-round `explore` that carries a proposal, because `explore` is
 anchoring-sensitive — if you want your plan critiqued, that is `review`.
+
+`research` is never read from the context: pass `mode: "research"` when the user asks for something to be
+looked up, investigated or researched. Each consultant searches the web, opens the sources and answers from
+them; it needs the network on, and takes longer than advice does, so keep collecting. Reading it:
+
+- Each finding is one fact with its URL in `grounds`. The caveat counts the findings that name no URL: those
+  are the consultant's recollection.
+- The caveat also says when a consultant ran fewer than five searches: that answer is a lookup, and a
+  follow-up naming what to dig into gets more out of it.
+- Consultants that agree while citing the same page are one source, not several. Agreement from different
+  sources is worth more; a disagreement is where to look.
+- Before you rely on a claim, open the page it cites yourself and record what you found with `consult_record`.
+- The `report` is the consultant's full write-up. A group view shows only its size (`report_chars`); read it
+  with `consult_get({ job_id })` for the consultants whose findings you are using, and give the user the
+  findings and sources rather than pasting every report.
+- When the question asks for facts and no decision, `stance` is `undetermined`: that is not a missing answer.
 
 **For a decision heavy enough to be worth two consultations**, ask `explore` first on the facts alone, then
 `review` with the proposal, and read what the first raised that the second never did. A consultant that sees

@@ -15,10 +15,10 @@ import {
   consultantNamed,
   consultantAvailable,
 } from './policy.mjs';
-import { vendorOf, sameModel, CLI_VENDORS, CLI_IDS, resolveConsultant } from './consultants.mjs';
+import { vendorOf, sameModel, CLI_IDS, resolveConsultant, forMode } from './consultants.mjs';
 import { parseRequest, requestSchema, RequestError, charCount } from './schema.mjs';
 import { renderBriefWithReport, renderGuardrails, briefRecord } from './brief.mjs';
-import { CONSULT_RESULT_SCHEMA } from './result-schema.mjs';
+import { resultSchema } from './result-schema.mjs';
 import { normalizeResult, OutputError } from './parse-result.mjs';
 import { redact, REDACTION_CAVEAT } from './redact.mjs';
 import { isRetriable, AUTO_RETRY_KINDS } from './failures.mjs';
@@ -628,7 +628,7 @@ export class JobManager {
           'retry_not_failed',
         );
       if (!retryFrom.brief) throw new RequestError(`job "${jobId}" has no saved brief to replay`, 'retry_inputs_missing');
-      const configured = consultantByName(retryFrom.target);
+      const configured = forMode(consultantByName(retryFrom.target), retryFrom.mode);
       if (!configured || configured.cli !== retryFrom.cli || configured.model !== retryFrom.model)
         throw new RequestError(
           `job "${jobId}" ran ${retryFrom.cli}/${retryFrom.model}; its configured consultant has changed; start a new consultation explicitly`,
@@ -713,6 +713,12 @@ export class JobManager {
     });
     // The operator's setting only ever closes: a request cannot reopen the web.
     if (POLICY.network === 'off') req.network = 'off';
+    if (req.mode === 'research' && req.network === 'off') {
+      throw new RequestError(
+        'mode "research" answers from the web, and web access is off for this consultation (network: "off" on the request, or server.network in the configuration); ask in another mode, or turn the network on',
+        'research_needs_network',
+      );
+    }
 
     if (fromGroup && fromGroup.links.some((l, i) => l.parent.target !== req.targets[i])) {
       throw new RequestError(
@@ -966,7 +972,7 @@ export class JobManager {
       const { parent: from, round } = link;
       const chainId = from ? from.chain_id : id('chain');
       const jobId = seat.job_id;
-      const consultant = consultantNamed(target);
+      const consultant = forMode(consultantNamed(target), req.mode);
       /** @type {Job} */
       const job = {
         job_id: jobId,
@@ -1280,7 +1286,7 @@ export class JobManager {
    * @returns {Promise<Job>}
    */
   async #execute(job, req, chain, brief) {
-    const consultant = consultantNamed(job.target);
+    const consultant = forMode(consultantNamed(job.target), req.mode);
     const cli = consultant.cli;
     const adapter = ADAPTERS[cli];
     const workdir = store.makeWorkdir(job.job_id);
@@ -1299,7 +1305,11 @@ export class JobManager {
     // sent the same request in the same words, with only its own earlier rounds
     // added on a follow-up to the group.
     const text = brief ?? renderBriefWithReport(req, chain).text;
-    const schemaPath = store.writeJobArtifact(job.job_id, 'response-schema.json', JSON.stringify(CONSULT_RESULT_SCHEMA, null, 2));
+    const schemaPath = store.writeJobArtifact(
+      job.job_id,
+      'response-schema.json',
+      JSON.stringify(resultSchema(req.mode), null, 2),
+    );
     // Left out, not undefined, when the request names none.
     const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network }) : null;
 
@@ -1365,11 +1375,12 @@ export class JobManager {
         const invocation = adapter.buildInvocation({
           workdir,
           schemaPath,
-          guardrails: renderGuardrails(Boolean(req._snapshot), req.network),
+          guardrails: renderGuardrails(Boolean(req._snapshot), req.network, req.mode),
           sandbox,
           consultant: c,
           hasExposedPaths: Boolean(req._snapshot),
           network: req.network,
+          mode: req.mode,
         });
         const problem = extraArgsProblem(cli, invocation.args, t.extraArgs);
         if (problem) return problem;
@@ -1589,7 +1600,13 @@ export class JobManager {
         // The operator's fallback for a model whose account quota is used up
         // (a re-run on the same model would fail the same way). It is a
         // different mind from the one asked, so the answer says so below.
-        if (interpreted.failureKind === 'usage_limit' && consultant.fallbackModel && !fallenBack && remaining >= MIN_RETRY_MS) {
+        if (
+          interpreted.failureKind === 'usage_limit' &&
+          consultant.fallbackModel &&
+          consultant.fallbackModel !== job.model &&
+          !fallenBack &&
+          remaining >= MIN_RETRY_MS
+        ) {
           fallenBack = true;
           const fallback = consultant.fallbackModel;
           const next = launch({ ...consultant, model: fallback });
@@ -1602,6 +1619,7 @@ export class JobManager {
             usage: adapter.usageRecord(interpreted.usageRaw),
           });
           job.model = fallback;
+          job.vendor = vendorOf(fallback, cli);
           run = await attempt(remaining);
           continue;
         }
@@ -1646,7 +1664,7 @@ export class JobManager {
 
       let normalized;
       try {
-        normalized = normalizeResult(interpreted.text);
+        normalized = normalizeResult(interpreted.text, { mode: req.mode });
       } catch (err) {
         if (err instanceof OutputError) {
           // The last text part carried no contract JSON -- but an opencode
@@ -1656,7 +1674,7 @@ export class JobManager {
           const fallbacks = (interpreted.earlierTextParts ?? []).slice().reverse();
           for (const candidate of fallbacks) {
             try {
-              normalized = normalizeResult(candidate);
+              normalized = normalizeResult(candidate, { mode: req.mode });
               break;
             } catch (retryErr) {
               if (!(retryErr instanceof OutputError)) throw retryErr;
@@ -1695,6 +1713,7 @@ export class JobManager {
         fallenBack && `answered by ${job.model}: ${consultant.model}'s quota was used up`,
         req._snapshot && unreadCaveat(job.tool_calls, adapter.FILE_READ_TOOLS),
         refusedToolCaveat(job.tool_calls, adapter.ALLOWED_TOOLS),
+        lookupCaveat(req.mode, job.tool_calls),
       ].filter(Boolean);
       // No `advice_usable` verdict here. It was always true, so it carried no
       // information -- and worse, it read as the server vouching for advice it
@@ -2565,7 +2584,9 @@ function inherit(raw, round) {
  */
 function sameSeat(round, consultant) {
   return Boolean(
-    consultant && round.cli === consultant.cli && [consultant.model, consultant.fallbackModel].includes(round.model),
+    consultant &&
+      round.cli === consultant.cli &&
+      [consultant.model, consultant.researchModel, consultant.fallbackModel].includes(round.model),
   );
 }
 
@@ -2589,6 +2610,12 @@ function adviceCaveat(normalized) {
   if (quality.unsourced && result.findings.length > 0) {
     notes.push("no sources were cited; the findings rest on the consultant's own reasoning over the brief");
   }
+  if (quality.findings_without_source) {
+    notes.push(
+      `${quality.findings_without_source} finding(s) name no URL: treat them as the consultant's recollection, not as researched`,
+    );
+  }
+  if (quality.report_truncated) notes.push('the report was cut at the size limit');
   return notes.length ? notes.join('; ') : null;
 }
 
@@ -2610,6 +2637,26 @@ function unreadCaveat(calls, readTools) {
     [failed && `${failed} failed or were refused`, notStarted && `${notStarted} could not start`].filter(Boolean).join(', ') ||
     'none was made';
   return `files were exposed, but no call to read one succeeded (${how})`;
+}
+
+// A research round is asked for an investigation, and a consultant can skip
+// one without saying so: it opens the two pages it already knew and answers.
+// Said from the calls the CLI reported, under whichever name it gives its
+// search tool; a CLI that reports none says nothing here.
+// ponytail: one fixed threshold for every question; make it a server setting if questions that need fewer searches keep being flagged.
+const SEARCH_TOOLS = ['web_search', 'WebSearch', 'search_web', 'websearch'];
+export const RESEARCH_MIN_SEARCHES = 5;
+/**
+ * @param {string} mode
+ * @param {Record<string, number> | null | undefined} calls
+ * @returns {string | null}
+ */
+function lookupCaveat(mode, calls) {
+  if (mode !== 'research' || !calls) return null;
+  const n = SEARCH_TOOLS.reduce((sum, t) => sum + (calls[t] ?? 0), 0);
+  return n < RESEARCH_MIN_SEARCHES
+    ? `only ${n} web search(es) were run: read this as a lookup, not an investigation; a follow-up that names what to dig into gets more`
+    : null;
 }
 
 // A refused call to a tool outside the allowlist that looks like a file
@@ -2647,11 +2694,15 @@ function refusedToolCaveat(calls, allowed) {
  * @returns {string | null}
  */
 function sameVendorCaveat(caller, callerModel, consultant) {
-  // The lead's lineage: its declared model if that names one, else its CLI's
-  // own. An unknown lineage on either side is no caveat -- not a guess.
-  const callerCli = CLI_IDS.find((c) => c === caller);
-  const callerVendor = (callerModel ? vendorOf(callerModel) : null) ?? (callerCli ? (CLI_VENDORS[callerCli] ?? null) : null);
-  const vendor = consultant.vendor;
+  // Both sides by the one rule: the model's name if that names a lineage, else
+  // its CLI's own. An unknown lineage on either side is no caveat -- not a
+  // guess. The consultant's is read off the model that answered, which after
+  // a fallback is not the one the consultant was defined with.
+  const callerVendor = vendorOf(
+    callerModel,
+    CLI_IDS.find((c) => c === caller),
+  );
+  const vendor = vendorOf(consultant.model, consultant.cli);
   if (!callerVendor || !vendor || callerVendor !== vendor) return null;
   // Say what a fresh session of the same lineage removes and what it keeps.
   // The earlier wording ("prefer the other two") was read, in live runs, as a
@@ -2826,6 +2877,9 @@ function byTarget(m, budget) {
     confidence: m.result?.confidence ?? null,
     evidence_basis: m.result?.evidence_basis ?? null,
     summary,
+    // A research answer's write-up stays in the member's own answer
+    // (consult_get with its job_id); four of them do not fit a comparison.
+    ...(m.result?.report ? { report_chars: m.result.report.length } : {}),
     // Each with its id, so a point read here can be recorded against
     // (consult_record) or looked up in the member's full answer.
     finding_points: findingPoints,

@@ -110,6 +110,15 @@ there is no need to repeat the question's premises there. Code questions still n
   the consultation it continues, and everything else it was given unless the lead passes it again: the
   consultant, `network`, the objective, constraints, success criteria, facts, plan, opposing claims and supplied
   material. The new brief restates them. The follow-up limit is `server.max_rounds` in the config file.
+- `research` is a fourth mode, used only when the request names it. The consultant is told to answer from the
+  web: to split the question, search it several ways, open the primary sources and give the URL each fact rests
+  on. Its answer carries a long `report` in Markdown beside the usual fields. The server counts the findings
+  that name no URL and the searches the CLI reported running, and says so with the answer when a finding has no
+  source or fewer than five searches were run. A `research` request with `network` off is refused, and Codex
+  searches the live web for it instead of its cached index. A consultant can run a different model for research:
+  set `research_model` on it in the config file. `research: false` keeps a consultant out of research rounds while
+  it goes on giving advice. What a consultant may read and do is the same as
+  in the other modes.
 
 A follow-up starts a fresh CLI session, with a brief assembled from the saved question, answer and checks;
 it does not resume the CLI's native session. When a premise changes, identify the updated premise, advice kept
@@ -475,6 +484,8 @@ The arguments of `consult_start` that matter most:
   directory in a git repository copies only the files git lists (nothing `.gitignore` excludes)
 - `context.expose_diff`: `{ repo, base? }`, a change in progress: the diff goes in the brief and the files it touches are copied
 - `network`: `"off"` takes web search and browsing away from every consultant in the round
+- `mode`: left out, it is read from the context. `"research"` has to be named: every consultant investigates the
+  question on the web and returns sourced findings with a report
 - `followup_to`: the `job_id` of the answer a follow-up continues, or a fan-out's `group_id` to ask every consultant in it again. A follow-up needs only this and `question`; the consultant, the mode and the earlier round's context carry over unless you pass them again
 - `retry_of`: pass only a failed job ID to replay its saved question, context and network in a new chain.
   No other fields are accepted. Successful siblings are not called, and old records stay intact. Files refresh,

@@ -218,7 +218,8 @@ export function detectCaller(env = process.env) {
   return null;
 }
 
-export const MODES = ['explore', 'review', 'debate'];
+// research is never read from the context: it is asked for by name.
+export const MODES = ['explore', 'review', 'debate', 'research'];
 
 // What the lead may write against one point of an answer. These words are chosen so
 // that "I have not checked this" is a first-class outcome rather than the
@@ -397,6 +398,7 @@ export const POLICY = Object.freeze({
     itemTextMax: 4_000,
     listMax: 30,
     referencesMax: 40,
+    reportMax: 20_000,
   }),
 });
 
@@ -668,6 +670,10 @@ export function limitsSummary() {
     ...(LOCAL.length ? { config_mistakes: configWarnings() } : {}),
     clis: by((c) => c.cli),
     models: by((c) => c.model),
+    // Only the consultants that run another model for mode: research.
+    ...(list.some((c) => c.researchModel)
+      ? { research_models: Object.fromEntries(list.filter((c) => c.researchModel).map((c) => [c.name, c.researchModel])) }
+      : {}),
     // Per consultant, because they no longer share one budget.
     timeout_ms: by(timeoutMs),
     max_rounds_per_chain: POLICY.maxRounds,

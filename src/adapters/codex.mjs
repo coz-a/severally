@@ -65,6 +65,9 @@
 //                         plus web_search="disabled" -- codex 0.163 kept
 //                         searching with the first alone (2026-10-17). The
 //                         read-only sandbox already blocks the shell's network.
+//   web_search="live"     research only: left alone, a sandboxed run searches
+//                         Codex's cached index, which is not what a question
+//                         about last week needs. `codex exec` has no --search.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -209,7 +212,7 @@ export function filesystemPermissions() {
  * @param {BuildRequest} req
  * @returns {Invocation}
  */
-export function buildInvocation({ workdir, schemaPath, consultant, network = 'on' }) {
+export function buildInvocation({ workdir, schemaPath, consultant, network = 'on', mode = null }) {
   const t = POLICY.clis.codex;
   const chosen = consultant.model;
   const lastMessagePath = path.join(workdir, '..', 'last-message.json');
@@ -224,7 +227,7 @@ export function buildInvocation({ workdir, schemaPath, consultant, network = 'on
     `model_reasoning_effort="${consultant.effort ?? 'high'}"`,
     '-c',
     `tools.web_search=${network !== 'off'}`,
-    ...(network === 'off' ? ['-c', 'web_search="disabled"'] : []),
+    ...(network === 'off' ? ['-c', 'web_search="disabled"'] : mode === 'research' ? ['-c', 'web_search="live"'] : []),
     '-c',
     'hooks.enabled=false',
     '-c',

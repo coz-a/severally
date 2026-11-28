@@ -265,6 +265,7 @@ function answerSection(round) {
   const out = [];
   const record = round.record;
   out.push('**Summary**', '', r.summary, '');
+  if (r.report) out.push('**Report**', '', r.report, '');
   if (r.findings.length) {
     out.push('**Findings**', '');
     for (const f of r.findings) {

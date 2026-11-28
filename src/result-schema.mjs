@@ -106,3 +106,18 @@ export const CONSULT_RESULT_SCHEMA = obj(
 );
 
 export const RESULT_KEYS = Object.keys(CONSULT_RESULT_SCHEMA.properties);
+
+// research adds the write-up. A separate copy, so the other modes' schema --
+// and with it their briefs -- stays byte for byte what it was.
+const RESEARCH_RESULT_SCHEMA = obj(
+  {
+    ...CONSULT_RESULT_SCHEMA.properties,
+    report: s(
+      'The full write-up in Markdown: what you established and how, with inline links to the pages you opened, organised by sub-question. The findings are its claims one by one; this is where the reasoning and the detail between them go. Keep it under 15,000 characters: a longer one is cut off at the end.',
+    ),
+  },
+  CONSULT_RESULT_SCHEMA.description,
+);
+
+/** @param {string | null | undefined} mode */
+export const resultSchema = (mode) => (mode === 'research' ? RESEARCH_RESULT_SCHEMA : CONSULT_RESULT_SCHEMA);

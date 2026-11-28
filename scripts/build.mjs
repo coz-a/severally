@@ -67,6 +67,8 @@ const EVERYONE_TRIGGERS = [
   '"両方に相談して"',
   '"ask everyone"',
   '"ask both"',
+  '"みんなに調べてもらって"',
+  '"have everyone research this"',
 ];
 
 // All four everyday-alias shapes for one peer: "ask X", "get X to review

@@ -166,7 +166,7 @@ export const requestSchema = z
  * }} CountedRequest
  */
 
-/** @typedef {'explore' | 'review' | 'debate'} Mode */
+/** @typedef {'explore' | 'review' | 'debate' | 'research'} Mode */
 /** @typedef {z.output<typeof requestSchema>} ValidRequest */
 /** @typedef {z.output<typeof contextSchema>} ValidContext */
 
@@ -393,6 +393,35 @@ export function parseRequest(raw, { isFollowup = false, parentMode = null, group
       'mode "debate" requires context.counterpoints: the opposing claims as their side states them',
       'counterpoints_required',
     );
+  }
+  // The operator decides which consultants investigate: one whose CLI has no
+  // working search, or whose quota is not for this, is left out of "all" and
+  // refused by name, before it costs a seat.
+  if (req.mode === 'research') {
+    const forResearch = () =>
+      availableConsultants()
+        .filter((c) => c.research)
+        .map((c) => c.name)
+        .join(', ') || 'none';
+    const kept = chosen.filter((c) => c.research);
+    if (!isAll[0] && kept.length < chosen.length) {
+      throw new RequestError(
+        `consultant ${chosen
+          .filter((c) => !c.research)
+          .map((c) => JSON.stringify(c.name))
+          .join(', ')} is not used for research (research: false in the configuration); for research: ${forResearch()}`,
+        'target_unavailable',
+      );
+    }
+    if (!kept.length) {
+      throw new RequestError(
+        'no available consultant is used for research: every one has research: false in the configuration',
+        'target_unavailable',
+      );
+    }
+    req.targets = kept.map((c) => c.name);
+    req.target = /** @type {string} */ (req.targets[0]);
+    req.fanout = req.targets.length > 1;
   }
   if (req.context.expose_from_parent && !isFollowup) {
     throw new RequestError(
