@@ -15,7 +15,7 @@ import {
   consultantNamed,
   consultantAvailable,
 } from './policy.mjs';
-import { vendorOf, sameModel, CLI_VENDORS, CLI_IDS, resolveConsultant } from './consultants.mjs';
+import { vendorOf, sameModel, CLI_VENDORS, CLI_IDS, resolveConsultant, forMode } from './consultants.mjs';
 import { parseRequest, requestSchema, RequestError, charCount } from './schema.mjs';
 import { renderBriefWithReport, renderGuardrails, briefRecord } from './brief.mjs';
 import { resultSchema } from './result-schema.mjs';
@@ -628,7 +628,7 @@ export class JobManager {
           'retry_not_failed',
         );
       if (!retryFrom.brief) throw new RequestError(`job "${jobId}" has no saved brief to replay`, 'retry_inputs_missing');
-      const configured = consultantByName(retryFrom.target);
+      const configured = forMode(consultantByName(retryFrom.target), retryFrom.mode);
       if (!configured || configured.cli !== retryFrom.cli || configured.model !== retryFrom.model)
         throw new RequestError(
           `job "${jobId}" ran ${retryFrom.cli}/${retryFrom.model}; its configured consultant has changed; start a new consultation explicitly`,
@@ -972,7 +972,7 @@ export class JobManager {
       const { parent: from, round } = link;
       const chainId = from ? from.chain_id : id('chain');
       const jobId = seat.job_id;
-      const consultant = consultantNamed(target);
+      const consultant = forMode(consultantNamed(target), req.mode);
       /** @type {Job} */
       const job = {
         job_id: jobId,
@@ -1286,7 +1286,7 @@ export class JobManager {
    * @returns {Promise<Job>}
    */
   async #execute(job, req, chain, brief) {
-    const consultant = consultantNamed(job.target);
+    const consultant = forMode(consultantNamed(job.target), req.mode);
     const cli = consultant.cli;
     const adapter = ADAPTERS[cli];
     const workdir = store.makeWorkdir(job.job_id);
@@ -1600,7 +1600,13 @@ export class JobManager {
         // The operator's fallback for a model whose account quota is used up
         // (a re-run on the same model would fail the same way). It is a
         // different mind from the one asked, so the answer says so below.
-        if (interpreted.failureKind === 'usage_limit' && consultant.fallbackModel && !fallenBack && remaining >= MIN_RETRY_MS) {
+        if (
+          interpreted.failureKind === 'usage_limit' &&
+          consultant.fallbackModel &&
+          consultant.fallbackModel !== job.model &&
+          !fallenBack &&
+          remaining >= MIN_RETRY_MS
+        ) {
           fallenBack = true;
           const fallback = consultant.fallbackModel;
           const next = launch({ ...consultant, model: fallback });
@@ -2577,7 +2583,9 @@ function inherit(raw, round) {
  */
 function sameSeat(round, consultant) {
   return Boolean(
-    consultant && round.cli === consultant.cli && [consultant.model, consultant.fallbackModel].includes(round.model),
+    consultant &&
+      round.cli === consultant.cli &&
+      [consultant.model, consultant.researchModel, consultant.fallbackModel].includes(round.model),
   );
 }
 

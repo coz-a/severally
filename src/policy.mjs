@@ -670,6 +670,10 @@ export function limitsSummary() {
     ...(LOCAL.length ? { config_mistakes: configWarnings() } : {}),
     clis: by((c) => c.cli),
     models: by((c) => c.model),
+    // Only the consultants that run another model for mode: research.
+    ...(list.some((c) => c.researchModel)
+      ? { research_models: Object.fromEntries(list.filter((c) => c.researchModel).map((c) => [c.name, c.researchModel])) }
+      : {}),
     // Per consultant, because they no longer share one budget.
     timeout_ms: by(timeoutMs),
     max_rounds_per_chain: POLICY.maxRounds,

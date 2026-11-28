@@ -16,6 +16,8 @@
  * @property {number | null} timeoutMs
  * @property {number | null} maxBudgetUsd
  * @property {string | null} fallbackModel
+ * @property {string | null} researchModel the model a research round runs instead of `model`
+ * @property {string | null} researchVendor
  * @property {string | null} vendor
  * @property {boolean} enabled
  * @property {string | null} note
@@ -334,7 +336,18 @@ export function sameModel(callerModel, consultantModel) {
 
 const TOP_KEYS = ['server', 'clis', 'consultants', 'ranking'];
 const CLI_KEYS = ['enabled', 'note', 'bin', 'args', 'env', 'provider'];
-const CONSULTANT_KEYS = ['cli', 'model', 'effort', 'timeout_ms', 'max_budget_usd', 'fallback_model', 'vendor', 'enabled', 'note'];
+const CONSULTANT_KEYS = [
+  'cli',
+  'model',
+  'effort',
+  'timeout_ms',
+  'max_budget_usd',
+  'fallback_model',
+  'research_model',
+  'vendor',
+  'enabled',
+  'note',
+];
 /**
  * @param {unknown} v
  * @returns {v is Record<string, unknown>}
@@ -461,7 +474,7 @@ export function buildConsultants(config) {
         if (!CONSULTANT_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${CONSULTANT_KEYS.join(', ')})`);
       if (!cliIds.includes(def.cli)) problems.push(`${at}.cli: must be one of ${CLI_IDS.join(', ')}`);
       if (typeof def.model !== 'string' || def.model.trim() === '') problems.push(`${at}.model: required`);
-      for (const k of ['effort', 'fallback_model', 'vendor', 'note']) {
+      for (const k of ['effort', 'fallback_model', 'research_model', 'vendor', 'note']) {
         if (def[k] !== undefined && typeof def[k] !== 'string') problems.push(`${at}.${k}: must be a string`);
       }
       if (def.enabled !== undefined && typeof def.enabled !== 'boolean') problems.push(`${at}.enabled: must be true or false`);
@@ -473,6 +486,8 @@ export function buildConsultants(config) {
         problems.push(`${at}.fallback_model: must not be empty`);
       else if (typeof def.fallback_model === 'string' && def.fallback_model.trim() === String(def.model).trim())
         problems.push(`${at}.fallback_model: must differ from model; the fallback is for when the model's quota is used up`);
+      if (typeof def.research_model === 'string' && def.research_model.trim() === '')
+        problems.push(`${at}.research_model: must not be empty`);
       if (def.max_budget_usd !== undefined && def.cli !== 'claude-code')
         problems.push(`${at}.max_budget_usd: only a claude-code consultant has a budget`);
       // agy takes the effort from the model name and rejects --effort.
@@ -506,6 +521,7 @@ export function buildConsultants(config) {
  * @property {unknown} [timeout_ms]
  * @property {unknown} [max_budget_usd]
  * @property {unknown} [fallback_model]
+ * @property {unknown} [research_model]
  * @property {unknown} [vendor]
  * @property {unknown} [enabled]
  * @property {unknown} [note]
@@ -518,6 +534,8 @@ export function buildConsultants(config) {
  */
 function make(name, def) {
   const model = def.model.trim();
+  const researchModel =
+    typeof def.research_model === 'string' && def.research_model.trim() !== '' ? def.research_model.trim() : null;
   return Object.freeze({
     name,
     cli: def.cli,
@@ -526,8 +544,24 @@ function make(name, def) {
     timeoutMs: typeof def.timeout_ms === 'number' ? clamp(def.timeout_ms, 1_000, 7_200_000) : null,
     maxBudgetUsd: typeof def.max_budget_usd === 'number' ? clamp(def.max_budget_usd, 0.05, 20) : null,
     fallbackModel: typeof def.fallback_model === 'string' && def.fallback_model.trim() !== '' ? def.fallback_model.trim() : null,
+    researchModel,
+    researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
     vendor: vendorOf(model, def.vendor),
     enabled: def.enabled !== false,
     note: typeof def.note === 'string' && def.note.trim() !== '' ? def.note.trim() : null,
   });
+}
+
+/**
+ * The consultant as a round in this mode runs it: a research round runs
+ * `research_model` when the operator named one, and is that model everywhere
+ * the round's model matters -- the launch, the record, the lineage note.
+ * @template {Consultant | undefined} T
+ * @param {T} consultant
+ * @param {string | null | undefined} mode
+ * @returns {T}
+ */
+export function forMode(consultant, mode) {
+  if (mode !== 'research' || !consultant?.researchModel) return consultant;
+  return /** @type {T} */ (Object.freeze({ ...consultant, model: consultant.researchModel, vendor: consultant.researchVendor }));
 }

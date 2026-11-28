@@ -1011,7 +1011,7 @@ function buildConsultants(config2) {
         if (!CONSULTANT_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${CONSULTANT_KEYS.join(", ")})`);
       if (!cliIds.includes(def.cli)) problems.push(`${at}.cli: must be one of ${CLI_IDS.join(", ")}`);
       if (typeof def.model !== "string" || def.model.trim() === "") problems.push(`${at}.model: required`);
-      for (const k of ["effort", "fallback_model", "vendor", "note"]) {
+      for (const k of ["effort", "fallback_model", "research_model", "vendor", "note"]) {
         if (def[k] !== void 0 && typeof def[k] !== "string") problems.push(`${at}.${k}: must be a string`);
       }
       if (def.enabled !== void 0 && typeof def.enabled !== "boolean") problems.push(`${at}.enabled: must be true or false`);
@@ -1023,6 +1023,8 @@ function buildConsultants(config2) {
         problems.push(`${at}.fallback_model: must not be empty`);
       else if (typeof def.fallback_model === "string" && def.fallback_model.trim() === String(def.model).trim())
         problems.push(`${at}.fallback_model: must differ from model; the fallback is for when the model's quota is used up`);
+      if (typeof def.research_model === "string" && def.research_model.trim() === "")
+        problems.push(`${at}.research_model: must not be empty`);
       if (def.max_budget_usd !== void 0 && def.cli !== "claude-code")
         problems.push(`${at}.max_budget_usd: only a claude-code consultant has a budget`);
       if (def.effort !== void 0 && def.cli === "antigravity")
@@ -1050,6 +1052,7 @@ ${valid.model.trim()}`;
 }
 function make(name, def) {
   const model = def.model.trim();
+  const researchModel = typeof def.research_model === "string" && def.research_model.trim() !== "" ? def.research_model.trim() : null;
   return Object.freeze({
     name,
     cli: def.cli,
@@ -1058,10 +1061,19 @@ function make(name, def) {
     timeoutMs: typeof def.timeout_ms === "number" ? clamp(def.timeout_ms, 1e3, 72e5) : null,
     maxBudgetUsd: typeof def.max_budget_usd === "number" ? clamp(def.max_budget_usd, 0.05, 20) : null,
     fallbackModel: typeof def.fallback_model === "string" && def.fallback_model.trim() !== "" ? def.fallback_model.trim() : null,
+    researchModel,
+    researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
     vendor: vendorOf(model, def.vendor),
     enabled: def.enabled !== false,
     note: typeof def.note === "string" && def.note.trim() !== "" ? def.note.trim() : null
   });
+}
+function forMode(consultant, mode) {
+  if (mode !== "research" || !consultant?.researchModel) return consultant;
+  return (
+    /** @type {T} */
+    Object.freeze({ ...consultant, model: consultant.researchModel, vendor: consultant.researchVendor })
+  );
 }
 var CLI_IDS, DEFAULT_MODELS, CLI_VENDORS, table, CLI_ALIASES, VENDOR_WORDS, STEM_VENDORS, sameStem, TIERS, RESERVED_NAMES, isDigitWord, containsRun, compareVersions, TOP_KEYS, CLI_KEYS, CONSULTANT_KEYS, isObject, clamp;
 var init_consultants = __esm({
@@ -1111,7 +1123,18 @@ var init_consultants = __esm({
     };
     TOP_KEYS = ["server", "clis", "consultants", "ranking"];
     CLI_KEYS = ["enabled", "note", "bin", "args", "env", "provider"];
-    CONSULTANT_KEYS = ["cli", "model", "effort", "timeout_ms", "max_budget_usd", "fallback_model", "vendor", "enabled", "note"];
+    CONSULTANT_KEYS = [
+      "cli",
+      "model",
+      "effort",
+      "timeout_ms",
+      "max_budget_usd",
+      "fallback_model",
+      "research_model",
+      "vendor",
+      "enabled",
+      "note"
+    ];
     isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
     clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   }
@@ -1262,6 +1285,8 @@ function limitsSummary() {
     ...LOCAL.length ? { config_mistakes: configWarnings() } : {},
     clis: by((c) => c.cli),
     models: by((c) => c.model),
+    // Only the consultants that run another model for mode: research.
+    ...list.some((c) => c.researchModel) ? { research_models: Object.fromEntries(list.filter((c) => c.researchModel).map((c) => [c.name, c.researchModel])) } : {},
     // Per consultant, because they no longer share one budget.
     timeout_ms: by(timeoutMs),
     max_rounds_per_chain: POLICY.maxRounds,
@@ -40802,7 +40827,7 @@ function inherit(raw, round) {
 }
 function sameSeat(round, consultant) {
   return Boolean(
-    consultant && round.cli === consultant.cli && [consultant.model, consultant.fallbackModel].includes(round.model)
+    consultant && round.cli === consultant.cli && [consultant.model, consultant.researchModel, consultant.fallbackModel].includes(round.model)
   );
 }
 function adviceCaveat(normalized) {
@@ -41500,7 +41525,7 @@ var init_jobs = __esm({
               "retry_not_failed"
             );
           if (!retryFrom.brief) throw new RequestError(`job "${jobId}" has no saved brief to replay`, "retry_inputs_missing");
-          const configured = consultantByName(retryFrom.target);
+          const configured = forMode(consultantByName(retryFrom.target), retryFrom.mode);
           if (!configured || configured.cli !== retryFrom.cli || configured.model !== retryFrom.model)
             throw new RequestError(
               `job "${jobId}" ran ${retryFrom.cli}/${retryFrom.model}; its configured consultant has changed; start a new consultation explicitly`,
@@ -41776,7 +41801,7 @@ var init_jobs = __esm({
           const { parent: from, round: round2 } = link;
           const chainId = from ? from.chain_id : id("chain");
           const jobId = seat.job_id;
-          const consultant = consultantNamed(target);
+          const consultant = forMode(consultantNamed(target), req.mode);
           const job = {
             job_id: jobId,
             chain_id: chainId,
@@ -42040,7 +42065,7 @@ var init_jobs = __esm({
        * @returns {Promise<Job>}
        */
       async #execute(job, req, chain, brief) {
-        const consultant = consultantNamed(job.target);
+        const consultant = forMode(consultantNamed(job.target), req.mode);
         const cli = consultant.cli;
         const adapter = ADAPTERS[cli];
         const workdir = makeWorkdir(job.job_id);
@@ -42263,7 +42288,7 @@ var init_jobs = __esm({
                 continue;
               }
             }
-            if (interpreted.failureKind === "usage_limit" && consultant.fallbackModel && !fallenBack && remaining >= MIN_RETRY_MS) {
+            if (interpreted.failureKind === "usage_limit" && consultant.fallbackModel && consultant.fallbackModel !== job.model && !fallenBack && remaining >= MIN_RETRY_MS) {
               fallenBack = true;
               const fallback = consultant.fallbackModel;
               const next = launch({ ...consultant, model: fallback });
@@ -43596,7 +43621,7 @@ Writes, MCP and further agents are denied. Codex has a read-only shell. network:
 A chain permits ${POLICY.maxRounds} rounds; spend follow-ups on deciding divergences.`;
     startDescription = `Start one consultant (target) or several (targets); returns job_id or group_id immediately.
 Available (name: CLI, model):
-${availableConsultants().map((c) => `          ${c.name}: ${c.cli}, ${c.model}`).join("\n") || "          (none -- no consultant CLI is installed)"}
+${availableConsultants().map((c) => `          ${c.name}: ${c.cli}, ${c.model}${c.researchModel ? ` (research: ${c.researchModel})` : ""}`).join("\n") || "          (none -- no consultant CLI is installed)"}
 Pass the user's name/CLI/vendor/model wording; target_ambiguous lists candidates, target_unavailable lists available ones.
 For a user's second-opinion request without a named consultant, use targets: ["all"]; for a named consultant, use target.
 targets: ["all"] asks every available consultant, including your CLI (marked same lineage). Each gets an identical

@@ -104,7 +104,7 @@ const startDescription = `Start one consultant (target) or several (targets); re
 Available (name: CLI, model):
 ${
   availableConsultants()
-    .map((c) => `          ${c.name}: ${c.cli}, ${c.model}`)
+    .map((c) => `          ${c.name}: ${c.cli}, ${c.model}${c.researchModel ? ` (research: ${c.researchModel})` : ''}`)
     .join('\n') || '          (none -- no consultant CLI is installed)'
 }
 Pass the user's name/CLI/vendor/model wording; target_ambiguous lists candidates, target_unavailable lists available ones.

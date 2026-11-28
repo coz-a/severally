@@ -105,6 +105,7 @@ OpenCode    ──(skill)──> severally server ──> codex exec | claude -p
   Markdown の長い `report` が付きます。URL のない指摘と、CLI が報告した検索の回数は
   サーバが数え、出典のない指摘があるときと検索が 5 回に満たないときは、答えと一緒に伝えます。`network` が off の
   `research` は受け付けません。Codex はこのモードで、キャッシュされた索引ではなく現在の Web を検索します。
+  research のときだけ別のモデルを使うには、設定ファイルでその相談相手に `research_model` を指定します。
   相談相手が読めるもの・できることは、ほかのモードと同じです。
   追加の質問の上限は設定ファイルの `server.max_rounds` で変えられます。
 
