@@ -851,11 +851,14 @@ function modelVersion(model) {
   }
   return digits;
 }
-function vendorOf(model, explicit = null) {
-  if (typeof explicit === "string" && explicit.trim() !== "") return explicit.trim().toLowerCase();
+function vendorOf(model, cli = null) {
   const first = modelStem(model)[0] ?? "";
   if (/^o\d/.test(first)) return "openai";
-  return STEM_VENDORS[first] ?? null;
+  const own2 = typeof cli === "string" && Object.hasOwn(CLI_VENDORS, cli) ? CLI_VENDORS[
+    /** @type {CliId} */
+    cli
+  ] : null;
+  return STEM_VENDORS[first] ?? own2;
 }
 function matchesWords(model, wanted) {
   return containsRun(modelWords(model), modelWords(wanted));
@@ -1011,7 +1014,7 @@ function buildConsultants(config2) {
         if (!CONSULTANT_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${CONSULTANT_KEYS.join(", ")})`);
       if (!cliIds.includes(def.cli)) problems.push(`${at}.cli: must be one of ${CLI_IDS.join(", ")}`);
       if (typeof def.model !== "string" || def.model.trim() === "") problems.push(`${at}.model: required`);
-      for (const k of ["effort", "fallback_model", "research_model", "vendor", "note"]) {
+      for (const k of ["effort", "fallback_model", "research_model", "note"]) {
         if (def[k] !== void 0 && typeof def[k] !== "string") problems.push(`${at}.${k}: must be a string`);
       }
       for (const k of ["enabled", "research"])
@@ -1064,8 +1067,7 @@ function make(name, def) {
     fallbackModel: typeof def.fallback_model === "string" && def.fallback_model.trim() !== "" ? def.fallback_model.trim() : null,
     researchModel,
     research: def.research !== false,
-    researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
-    vendor: vendorOf(model, def.vendor),
+    vendor: vendorOf(model, def.cli),
     enabled: def.enabled !== false,
     note: typeof def.note === "string" && def.note.trim() !== "" ? def.note.trim() : null
   });
@@ -1074,7 +1076,7 @@ function forMode(consultant, mode) {
   if (mode !== "research" || !consultant?.researchModel) return consultant;
   return (
     /** @type {T} */
-    Object.freeze({ ...consultant, model: consultant.researchModel, vendor: consultant.researchVendor })
+    Object.freeze({ ...consultant, model: consultant.researchModel, vendor: vendorOf(consultant.researchModel, consultant.cli) })
   );
 }
 var CLI_IDS, DEFAULT_MODELS, CLI_VENDORS, table, CLI_ALIASES, VENDOR_WORDS, STEM_VENDORS, sameStem, TIERS, RESERVED_NAMES, isDigitWord, containsRun, compareVersions, TOP_KEYS, CLI_KEYS, CONSULTANT_KEYS, isObject, clamp;
@@ -1134,6 +1136,7 @@ var init_consultants = __esm({
       "fallback_model",
       "research_model",
       "research",
+      // Accepted and ignored: files written when the lineage could be set still load.
       "vendor",
       "enabled",
       "note"
@@ -40899,9 +40902,11 @@ function refusedToolCaveat(calls, allowed) {
   return `the consultant's CLI called ${names.join(", ")}, which severally does not allow, and was refused; a new CLI release may have renamed its file-reading tool`;
 }
 function sameVendorCaveat(caller, callerModel, consultant) {
-  const callerCli = CLI_IDS.find((c) => c === caller);
-  const callerVendor = (callerModel ? vendorOf(callerModel) : null) ?? (callerCli ? CLI_VENDORS[callerCli] ?? null : null);
-  const vendor = consultant.vendor;
+  const callerVendor = vendorOf(
+    callerModel,
+    CLI_IDS.find((c) => c === caller)
+  );
+  const vendor = vendorOf(consultant.model, consultant.cli);
   if (!callerVendor || !vendor || callerVendor !== vendor) return null;
   const consultantModel = consultant.model;
   const match = callerModel ? sameModel(callerModel, consultantModel) : null;
@@ -42324,6 +42329,7 @@ var init_jobs = __esm({
                 usage: adapter.usageRecord(interpreted.usageRaw)
               });
               job.model = fallback;
+              job.vendor = vendorOf(fallback, cli);
               run = await attempt(remaining);
               continue;
             }

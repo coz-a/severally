@@ -17,9 +17,8 @@
  * @property {number | null} maxBudgetUsd
  * @property {string | null} fallbackModel
  * @property {string | null} researchModel the model a research round runs instead of `model`
- * @property {string | null} researchVendor
  * @property {boolean} research false: this consultant is left out of research rounds
- * @property {string | null} vendor
+ * @property {string | null} vendor the lineage of `model`, read by vendorOf
  * @property {boolean} enabled
  * @property {string | null} note
  */
@@ -159,16 +158,19 @@ export function modelVersion(model) {
 }
 
 /**
- * The operator's word wins; otherwise the stem decides, and an unknown stem is null rather than a guess.
+ * The lineage of a model. Its name decides; a name that says nothing ("opus",
+ * a custom deployment) takes its CLI's own; with neither it is null rather
+ * than a guess. Nothing in the configuration sets it: one rule, read off what
+ * actually ran, is the same for a lead, a consultant and a fallback.
  * @param {unknown} model
- * @param {unknown} [explicit]
+ * @param {unknown} [cli]
  * @returns {string | null}
  */
-export function vendorOf(model, explicit = null) {
-  if (typeof explicit === 'string' && explicit.trim() !== '') return explicit.trim().toLowerCase();
+export function vendorOf(model, cli = null) {
   const first = modelStem(model)[0] ?? '';
   if (/^o\d/.test(first)) return 'openai';
-  return STEM_VENDORS[first] ?? null;
+  const own = typeof cli === 'string' && Object.hasOwn(CLI_VENDORS, cli) ? CLI_VENDORS[/** @type {CliId} */ (cli)] : null;
+  return STEM_VENDORS[first] ?? own;
 }
 
 /**
@@ -346,6 +348,7 @@ const CONSULTANT_KEYS = [
   'fallback_model',
   'research_model',
   'research',
+  // Accepted and ignored: files written when the lineage could be set still load.
   'vendor',
   'enabled',
   'note',
@@ -476,7 +479,7 @@ export function buildConsultants(config) {
         if (!CONSULTANT_KEYS.includes(k)) problems.push(`${at}.${k}: unknown key (allowed: ${CONSULTANT_KEYS.join(', ')})`);
       if (!cliIds.includes(def.cli)) problems.push(`${at}.cli: must be one of ${CLI_IDS.join(', ')}`);
       if (typeof def.model !== 'string' || def.model.trim() === '') problems.push(`${at}.model: required`);
-      for (const k of ['effort', 'fallback_model', 'research_model', 'vendor', 'note']) {
+      for (const k of ['effort', 'fallback_model', 'research_model', 'note']) {
         if (def[k] !== undefined && typeof def[k] !== 'string') problems.push(`${at}.${k}: must be a string`);
       }
       for (const k of ['enabled', 'research'])
@@ -550,8 +553,7 @@ function make(name, def) {
     fallbackModel: typeof def.fallback_model === 'string' && def.fallback_model.trim() !== '' ? def.fallback_model.trim() : null,
     researchModel,
     research: def.research !== false,
-    researchVendor: researchModel ? vendorOf(researchModel, def.vendor) : null,
-    vendor: vendorOf(model, def.vendor),
+    vendor: vendorOf(model, def.cli),
     enabled: def.enabled !== false,
     note: typeof def.note === 'string' && def.note.trim() !== '' ? def.note.trim() : null,
   });
@@ -568,5 +570,7 @@ function make(name, def) {
  */
 export function forMode(consultant, mode) {
   if (mode !== 'research' || !consultant?.researchModel) return consultant;
-  return /** @type {T} */ (Object.freeze({ ...consultant, model: consultant.researchModel, vendor: consultant.researchVendor }));
+  return /** @type {T} */ (
+    Object.freeze({ ...consultant, model: consultant.researchModel, vendor: vendorOf(consultant.researchModel, consultant.cli) })
+  );
 }

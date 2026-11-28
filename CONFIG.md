@@ -82,9 +82,15 @@ A name is lower-case letters, digits, `.` and `-`, at most 64 characters; `all` 
 | `fallback_model` | string | – | A model on the same CLI to run instead when `model`'s account quota is used up (`usage_limit`). The consultation is run again once, inside the same time budget, and the answer says that the fallback gave it; `model` on the result is the fallback, and the switch is listed under `retries`. If the fallback fails too, that failure is reported. Must differ from `model`. |
 | `research_model` | string | `model` | A model on the same CLI to run for `mode: "research"` instead of `model`, for a consultant whose advice and web investigation are better served by different models. The answer's `model` is the one that ran. `effort`, `timeout_ms` and `fallback_model` apply to it as they do to `model`. |
 | `research` | boolean | `true` | `false` leaves this consultant out of `mode: "research"`: `targets: ["all"]` skips it, and naming it for research is refused with the consultants that do take research. It still gives advice in the other modes. For a consultant whose CLI has no working web search, or whose quota is not for long investigations. |
-| `vendor` | string | from the model name | The lineage, for the same-lineage note on an answer. Read from the model name (`gpt` → openai, `claude` → anthropic, `gemini` → google, `glm` → zai, `deepseek` → deepseek, `nemotron` → nvidia); set it for a model the name does not place. |
 | `enabled` | boolean | `true` | Turns this one consultant off, leaving the others on its CLI. |
 | `note` | string | – | Why it is off, as for `clis`. |
+
+A model's lineage is not configured. The same-lineage note on an answer, and a vendor name in a request, read it
+from the name of the model that ran: `gpt` or `o3` → openai, `claude` → anthropic, `gemini` → google, `glm` → zai,
+`deepseek` → deepseek, `nemotron` → nvidia. A name that says nothing (`opus`, a custom deployment name) takes its
+CLI's own: Codex → openai, Claude Code → anthropic, Antigravity → google. On OpenCode such a model has no known
+lineage and gets no note; the answer always names the model that gave it. A `vendor` key in an existing file is
+accepted and ignored.
 
 ### API keys and other model families, through OpenCode
 
@@ -99,7 +105,7 @@ If your existing CLI consultants are enough, no changes are needed. To add an Op
    ```jsonc
    {
      "consultants": {
-       "qwen": { "cli": "opencode", "model": "openrouter/qwen/qwen3.7-plus#", "vendor": "alibaba" }
+       "qwen": { "cli": "opencode", "model": "openrouter/qwen/qwen3.7-plus#" }
      }
    }
    ```
@@ -148,8 +154,8 @@ rest stay severally's:
   },
   "consultants": {
     "glm": { "cli": "opencode", "model": "zai-coding-plan/glm-5.3" },
-    // A trailing # runs the model with no effort variant; vendor places a model the name does not.
-    "qwen": { "cli": "opencode", "model": "ollama/qwen3:32b#", "vendor": "alibaba" }
+    // A trailing # runs the model with no effort variant.
+    "qwen": { "cli": "opencode", "model": "ollama/qwen3:32b#" }
   }
 }
 ```
@@ -179,8 +185,8 @@ OpenRouter works the same way. It is an OpenAI-compatible provider, and its key 
     }
   },
   "consultants": {
-    "qwen": { "cli": "opencode", "model": "openrouter/qwen/qwen3.7-plus#", "vendor": "alibaba" },
-    "kimi": { "cli": "opencode", "model": "openrouter/moonshotai/kimi-k2.6#", "vendor": "moonshot" }
+    "qwen": { "cli": "opencode", "model": "openrouter/qwen/qwen3.7-plus#" },
+    "kimi": { "cli": "opencode", "model": "openrouter/moonshotai/kimi-k2.6#" }
   }
 }
 ```

@@ -53,7 +53,6 @@ export function renderConfig() {
     "  //   fallback_model   a model to run instead, once, when model's quota is used up (usage_limit)",
     '  //   research_model   a model to run for mode: "research" instead of model',
     '  //   research         false leaves this consultant out of mode: "research"',
-    '  //   vendor           the lineage, when the model name does not say (e.g. "nvidia")',
     '  //   enabled, note    as for clis, for this consultant alone',
     '  //',
     '  // ranking: optional, higher first -- which consultant a name that fits several goes to,',
@@ -124,7 +123,7 @@ function main() {
   console.log('');
   console.log('clis.<cli>: enabled  note  bin  args  env');
   console.log(
-    'consultants.<name>: cli  model  effort  timeout_ms  max_budget_usd  fallback_model  research_model  research  vendor  enabled  note',
+    'consultants.<name>: cli  model  effort  timeout_ms  max_budget_usd  fallback_model  research_model  research  enabled  note',
   );
   console.log('   more: CONFIG.md (what each key does), config.example.json (a working example).');
   console.log('   Restart the client after editing.');

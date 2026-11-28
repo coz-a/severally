@@ -20,7 +20,7 @@
     "gemini": { "cli": "antigravity", "model": "gemini-4-argon-high", "fallback_model": "gemini-3.8-flash-high" },
     "glm": { "cli": "opencode", "model": "zai-coding-plan/glm-5.3" },
     "deepseek": { "cli": "opencode", "model": "opencode/deepseek-v4.1-flash-free", "enabled": false, "note": "trial ended" },
-    "nemotron": { "cli": "opencode", "model": "opencode/nemotron-3-ultra-free#", "vendor": "nvidia" }
+    "nemotron": { "cli": "opencode", "model": "opencode/nemotron-3-ultra-free#" }
   },
   "ranking": ["opus", "glm"]
 }

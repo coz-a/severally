@@ -9,6 +9,7 @@ import {
   resolveConsultant,
   sameModel,
   buildConsultants,
+  forMode,
   DEFAULT_MODELS,
   CLI_IDS,
 } from '../src/consultants.mjs';
@@ -29,7 +30,7 @@ const c = (name, cli, model, extra = {}) =>
     effort: null,
     timeoutMs: null,
     maxBudgetUsd: null,
-    vendor: vendorOf(model, extra.vendor ?? null),
+    vendor: vendorOf(model, cli),
     enabled: true,
     note: null,
     ...extra,
@@ -49,11 +50,38 @@ test('the stem is the words before the version, and the version is its digits', 
   assert.equal(modelVersion('sonnet'), null);
 });
 
-test('the vendor comes from the model stem unless the operator names it', () => {
+test("the lineage comes from the model name, then from the model's CLI, and is never a guess", () => {
   assert.equal(vendorOf('gpt-6-astra'), 'openai');
   assert.equal(vendorOf('zai-coding-plan/glm-5.3'), 'zai');
-  assert.equal(vendorOf('acme-1', 'acme'), 'acme');
+  // The name wins over the CLI: Antigravity and OpenCode run other families' models.
+  assert.equal(vendorOf('claude-opus-5-5', 'antigravity'), 'anthropic');
+  // A name that says nothing takes its CLI's own.
+  assert.equal(vendorOf('opus', 'claude-code'), 'anthropic');
+  assert.equal(vendorOf('acme-1', 'codex'), 'openai');
+  // OpenCode runs anyone's models, so it places nothing.
+  assert.equal(vendorOf('openrouter/qwen/qwen3.7-plus#', 'opencode'), null);
   assert.equal(vendorOf('acme-1'), null);
+  assert.equal(vendorOf('acme-1', 'constructor'), null);
+});
+
+test('a vendor key in an existing file loads and sets nothing', () => {
+  const r = buildConsultants({
+    consultants: {
+      qwen: { cli: 'opencode', model: 'openrouter/qwen/qwen3.7-plus#', vendor: 'alibaba' },
+      opus: {
+        cli: 'opencode',
+        model: 'anthropic/claude-opus-5-5',
+        vendor: 'openrouter',
+        research_model: 'openrouter/deepseek/deepseek-v4.1-flash',
+      },
+    },
+  });
+  assert.deepEqual(r.problems, []);
+  const [qwen, opus] = r.consultants;
+  assert.equal(qwen.vendor, null);
+  assert.equal(opus.vendor, 'anthropic');
+  // A research round's lineage is its own model's.
+  assert.equal(forMode(opus, 'research').vendor, 'deepseek');
 });
 
 test('a name matches a model by whole words, not by substring', () => {

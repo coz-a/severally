@@ -15,7 +15,7 @@ import {
   consultantNamed,
   consultantAvailable,
 } from './policy.mjs';
-import { vendorOf, sameModel, CLI_VENDORS, CLI_IDS, resolveConsultant, forMode } from './consultants.mjs';
+import { vendorOf, sameModel, CLI_IDS, resolveConsultant, forMode } from './consultants.mjs';
 import { parseRequest, requestSchema, RequestError, charCount } from './schema.mjs';
 import { renderBriefWithReport, renderGuardrails, briefRecord } from './brief.mjs';
 import { resultSchema } from './result-schema.mjs';
@@ -1619,6 +1619,7 @@ export class JobManager {
             usage: adapter.usageRecord(interpreted.usageRaw),
           });
           job.model = fallback;
+          job.vendor = vendorOf(fallback, cli);
           run = await attempt(remaining);
           continue;
         }
@@ -2693,11 +2694,15 @@ function refusedToolCaveat(calls, allowed) {
  * @returns {string | null}
  */
 function sameVendorCaveat(caller, callerModel, consultant) {
-  // The lead's lineage: its declared model if that names one, else its CLI's
-  // own. An unknown lineage on either side is no caveat -- not a guess.
-  const callerCli = CLI_IDS.find((c) => c === caller);
-  const callerVendor = (callerModel ? vendorOf(callerModel) : null) ?? (callerCli ? (CLI_VENDORS[callerCli] ?? null) : null);
-  const vendor = consultant.vendor;
+  // Both sides by the one rule: the model's name if that names a lineage, else
+  // its CLI's own. An unknown lineage on either side is no caveat -- not a
+  // guess. The consultant's is read off the model that answered, which after
+  // a fallback is not the one the consultant was defined with.
+  const callerVendor = vendorOf(
+    callerModel,
+    CLI_IDS.find((c) => c === caller),
+  );
+  const vendor = vendorOf(consultant.model, consultant.cli);
   if (!callerVendor || !vendor || callerVendor !== vendor) return null;
   // Say what a fresh session of the same lineage removes and what it keeps.
   // The earlier wording ("prefer the other two") was read, in live runs, as a
