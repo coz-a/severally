@@ -144,8 +144,12 @@ export function buildInvocation({ workdir, guardrails, consultant, hasExposedPat
     '--permission-mode',
     'manual',
     '--no-session-persistence',
+    // The event stream, not only the final object: it is the one place the
+    // tool calls show. The final object's own search counter read 0 after a
+    // search that succeeded (2.1.332, 2026-11-28).
     '--output-format',
-    'json',
+    'stream-json',
+    '--verbose',
     '--json-schema',
     JSON.stringify(resultSchema(mode)),
     '--max-budget-usd',
@@ -167,7 +171,10 @@ export function buildInvocation({ workdir, guardrails, consultant, hasExposedPat
  * @property {{ input_tokens?: unknown, cache_read_input_tokens?: unknown, output_tokens?: unknown, server_tool_use?: { web_search_requests?: unknown } }} [usage]
  * @property {unknown} [total_cost_usd]
  * @property {unknown} [num_turns]
+ * @property {number} [web_searches] added by interpret: WebSearch calls seen in the stream
  */
+
+const STREAM_EVENTS = ['assistant', 'user', 'system', 'rate_limit_event', 'stream_event'];
 
 /**
  * @param {string} [stdout]
@@ -180,12 +187,79 @@ function lastJsonObject(stdout) {
     if (!t.startsWith('{')) continue;
     try {
       const parsed = JSON.parse(t);
-      if (parsed && typeof parsed === 'object') return parsed;
+      // Not an event of the stream: a run stopped mid-way ends on one, and it is not a result.
+      if (parsed && typeof parsed === 'object' && !STREAM_EVENTS.includes(parsed.type)) return parsed;
     } catch {
       /* not the result line */
     }
   }
   return null;
+}
+
+/**
+ * Shrinks one stream event before it counts against the capture cap, which
+ * keeps the head: left whole, the pages a long run fetched would push the
+ * result line out. Dropped: what a tool returned (an error keeps its first
+ * line), thinking, and the answer's second copy in the StructuredOutput call.
+ * The text and the calls themselves stay, so a run that is cut short still
+ * shows how far it got.
+ * @param {string} line
+ */
+export function compactLine(line) {
+  const t = line.trim();
+  if (!t.startsWith('{')) return line;
+  let e;
+  try {
+    e = JSON.parse(t);
+  } catch {
+    return line;
+  }
+  const content = e?.message?.content;
+  if ((e?.type !== 'assistant' && e?.type !== 'user') || !Array.isArray(content)) return line;
+  e.message.content = content.flatMap((/** @type {Record<string, unknown>} */ c) => {
+    if (c?.type === 'thinking' || c?.type === 'redacted_thinking') return [];
+    if (c?.type === 'tool_result')
+      return [
+        {
+          type: c.type,
+          tool_use_id: c.tool_use_id,
+          ...(c.is_error ? { is_error: true, content: JSON.stringify(c.content).slice(0, 300) } : {}),
+        },
+      ];
+    if (c?.type === 'tool_use' && c.name === 'StructuredOutput') return [{ type: c.type, id: c.id, name: c.name }];
+    return [c];
+  });
+  // The same content again, under other keys.
+  delete e.tool_use_result;
+  delete e.wire_tool_inputs;
+  delete e.message.usage;
+  return JSON.stringify(e);
+}
+
+/**
+ * Tool calls seen in the stream, counted by name; `:error` for a call whose
+ * result came back as an error. StructuredOutput is the answer, not a tool.
+ * @param {{ stdout?: string }} run
+ * @returns {Record<string, number>}
+ */
+export function toolCalls({ stdout }) {
+  /** @type {Map<unknown, string>} */
+  const seen = new Map();
+  for (const line of (stdout || '').split('\n')) {
+    if (!line.startsWith('{') || !line.includes('"tool_')) continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+      if (c?.type === 'tool_use' && c.name !== 'StructuredOutput') seen.set(c.id ?? seen.size, c.name);
+      else if (c?.type === 'tool_result' && c.is_error && seen.has(c.tool_use_id))
+        seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
+    }
+  }
+  return [...seen.values()].reduce((/** @type {Record<string, number>} */ o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
 }
 
 /**
@@ -222,7 +296,9 @@ export function interpret({ stdout, stderr, code }) {
       usageRaw: payload,
     };
   }
-  return { ok: true, text, payload, usageRaw: payload, denials: payload.permission_denials ?? [] };
+  // Counted from the calls: the CLI's own usage.server_tool_use reads 0.
+  const searches = toolCalls({ stdout: stdout ?? '' }).WebSearch ?? 0;
+  return { ok: true, text, payload, usageRaw: { ...payload, web_searches: searches }, denials: payload.permission_denials ?? [] };
 }
 
 /**
@@ -241,7 +317,7 @@ export function usageRecord(raw) {
     output_tokens: num(u.output_tokens),
     total_tokens: null,
     cost_usd: num(payload.total_cost_usd),
-    web_search_requests: num(u.server_tool_use?.web_search_requests),
+    web_search_requests: payload.web_searches || num(u.server_tool_use?.web_search_requests),
     turns: num(payload.num_turns),
   };
 }

@@ -1706,6 +1706,7 @@ export class JobManager {
         fallenBack && `answered by ${job.model}: ${consultant.model}'s quota was used up`,
         req._snapshot && unreadCaveat(job.tool_calls, adapter.FILE_READ_TOOLS),
         refusedToolCaveat(job.tool_calls, adapter.ALLOWED_TOOLS),
+        lookupCaveat(req.mode, job.tool_calls),
       ].filter(Boolean);
       // No `advice_usable` verdict here. It was always true, so it carried no
       // information -- and worse, it read as the server vouching for advice it
@@ -2627,6 +2628,26 @@ function unreadCaveat(calls, readTools) {
     [failed && `${failed} failed or were refused`, notStarted && `${notStarted} could not start`].filter(Boolean).join(', ') ||
     'none was made';
   return `files were exposed, but no call to read one succeeded (${how})`;
+}
+
+// A research round is asked for an investigation, and a consultant can skip
+// one without saying so: it opens the two pages it already knew and answers.
+// Said from the calls the CLI reported, under whichever name it gives its
+// search tool; a CLI that reports none says nothing here.
+// ponytail: one fixed threshold for every question; make it a server setting if questions that need fewer searches keep being flagged.
+const SEARCH_TOOLS = ['web_search', 'WebSearch', 'search_web', 'websearch'];
+export const RESEARCH_MIN_SEARCHES = 5;
+/**
+ * @param {string} mode
+ * @param {Record<string, number> | null | undefined} calls
+ * @returns {string | null}
+ */
+function lookupCaveat(mode, calls) {
+  if (mode !== 'research' || !calls) return null;
+  const n = SEARCH_TOOLS.reduce((sum, t) => sum + (calls[t] ?? 0), 0);
+  return n < RESEARCH_MIN_SEARCHES
+    ? `only ${n} web search(es) were run: read this as a lookup, not an investigation; a follow-up that names what to dig into gets more`
+    : null;
 }
 
 // A refused call to a tool outside the allowlist that looks like a file

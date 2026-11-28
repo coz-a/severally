@@ -113,7 +113,7 @@ const RESEARCH_RESULT_SCHEMA = obj(
   {
     ...CONSULT_RESULT_SCHEMA.properties,
     report: s(
-      'The full write-up in Markdown: what you established and how, with inline links to the pages you opened, organised by sub-question. The findings are its claims one by one; this is where the reasoning and the detail between them go.',
+      'The full write-up in Markdown: what you established and how, with inline links to the pages you opened, organised by sub-question. The findings are its claims one by one; this is where the reasoning and the detail between them go. Keep it under 15,000 characters: a longer one is cut off at the end.',
     ),
   },
   CONSULT_RESULT_SCHEMA.description,

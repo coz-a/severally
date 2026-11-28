@@ -113,7 +113,8 @@ there is no need to repeat the question's premises there. Code questions still n
 - `research` is a fourth mode, used only when the request names it. The consultant is told to answer from the
   web: to split the question, search it several ways, open the primary sources and give the URL each fact rests
   on. Its answer carries a long `report` in Markdown beside the usual fields. The server counts the findings
-  that name no URL and says so with the answer. A `research` request with `network` off is refused, and Codex
+  that name no URL and the searches the CLI reported running, and says so with the answer when a finding has no
+  source or fewer than five searches were run. A `research` request with `network` off is refused, and Codex
   searches the live web for it instead of its cached index. What a consultant may read and do is the same as
   in the other modes.
 
