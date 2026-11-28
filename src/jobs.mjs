@@ -18,7 +18,7 @@ import {
 import { vendorOf, sameModel, CLI_VENDORS, CLI_IDS, resolveConsultant } from './consultants.mjs';
 import { parseRequest, requestSchema, RequestError, charCount } from './schema.mjs';
 import { renderBriefWithReport, renderGuardrails, briefRecord } from './brief.mjs';
-import { CONSULT_RESULT_SCHEMA } from './result-schema.mjs';
+import { resultSchema } from './result-schema.mjs';
 import { normalizeResult, OutputError } from './parse-result.mjs';
 import { redact, REDACTION_CAVEAT } from './redact.mjs';
 import { isRetriable, AUTO_RETRY_KINDS } from './failures.mjs';
@@ -713,6 +713,12 @@ export class JobManager {
     });
     // The operator's setting only ever closes: a request cannot reopen the web.
     if (POLICY.network === 'off') req.network = 'off';
+    if (req.mode === 'research' && req.network === 'off') {
+      throw new RequestError(
+        'mode "research" answers from the web, and web access is off for this consultation (network: "off" on the request, or server.network in the configuration); ask in another mode, or turn the network on',
+        'research_needs_network',
+      );
+    }
 
     if (fromGroup && fromGroup.links.some((l, i) => l.parent.target !== req.targets[i])) {
       throw new RequestError(
@@ -1299,7 +1305,11 @@ export class JobManager {
     // sent the same request in the same words, with only its own earlier rounds
     // added on a follow-up to the group.
     const text = brief ?? renderBriefWithReport(req, chain).text;
-    const schemaPath = store.writeJobArtifact(job.job_id, 'response-schema.json', JSON.stringify(CONSULT_RESULT_SCHEMA, null, 2));
+    const schemaPath = store.writeJobArtifact(
+      job.job_id,
+      'response-schema.json',
+      JSON.stringify(resultSchema(req.mode), null, 2),
+    );
     // Left out, not undefined, when the request names none.
     const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network }) : null;
 
@@ -1365,11 +1375,12 @@ export class JobManager {
         const invocation = adapter.buildInvocation({
           workdir,
           schemaPath,
-          guardrails: renderGuardrails(Boolean(req._snapshot), req.network),
+          guardrails: renderGuardrails(Boolean(req._snapshot), req.network, req.mode),
           sandbox,
           consultant: c,
           hasExposedPaths: Boolean(req._snapshot),
           network: req.network,
+          mode: req.mode,
         });
         const problem = extraArgsProblem(cli, invocation.args, t.extraArgs);
         if (problem) return problem;
@@ -1646,7 +1657,7 @@ export class JobManager {
 
       let normalized;
       try {
-        normalized = normalizeResult(interpreted.text);
+        normalized = normalizeResult(interpreted.text, { mode: req.mode });
       } catch (err) {
         if (err instanceof OutputError) {
           // The last text part carried no contract JSON -- but an opencode
@@ -1656,7 +1667,7 @@ export class JobManager {
           const fallbacks = (interpreted.earlierTextParts ?? []).slice().reverse();
           for (const candidate of fallbacks) {
             try {
-              normalized = normalizeResult(candidate);
+              normalized = normalizeResult(candidate, { mode: req.mode });
               break;
             } catch (retryErr) {
               if (!(retryErr instanceof OutputError)) throw retryErr;
@@ -2589,6 +2600,12 @@ function adviceCaveat(normalized) {
   if (quality.unsourced && result.findings.length > 0) {
     notes.push("no sources were cited; the findings rest on the consultant's own reasoning over the brief");
   }
+  if (quality.findings_without_source) {
+    notes.push(
+      `${quality.findings_without_source} finding(s) name no URL: treat them as the consultant's recollection, not as researched`,
+    );
+  }
+  if (quality.report_truncated) notes.push('the report was cut at the size limit');
   return notes.length ? notes.join('; ') : null;
 }
 
@@ -2826,6 +2843,9 @@ function byTarget(m, budget) {
     confidence: m.result?.confidence ?? null,
     evidence_basis: m.result?.evidence_basis ?? null,
     summary,
+    // A research answer's write-up stays in the member's own answer
+    // (consult_get with its job_id); four of them do not fit a comparison.
+    ...(m.result?.report ? { report_chars: m.result.report.length } : {}),
     // Each with its id, so a point read here can be recorded against
     // (consult_record) or looked up in the member's full answer.
     finding_points: findingPoints,

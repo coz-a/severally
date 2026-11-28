@@ -329,6 +329,7 @@ export class ProcHandle {
  * @property {import('./consultants.mjs').Consultant} consultant
  * @property {boolean} [hasExposedPaths]
  * @property {'on' | 'off' | undefined} [network]
+ * @property {string | null | undefined} [mode]
  */
 
 /**

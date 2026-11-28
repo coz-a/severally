@@ -78,6 +78,8 @@ import { POLICY } from './policy.mjs';
  * @property {string[]} missing_sections
  * @property {number} findings_without_grounds
  * @property {boolean} unsourced
+ * @property {number | undefined} [findings_without_source] research only
+ * @property {boolean | undefined} [report_truncated] research only
  * @property {Record<string, number> | undefined} [list_truncated]
  * @property {import('./parse-result.mjs').EvidenceBasis | null | undefined} [evidence_basis]
  * @property {string | null | undefined} [caveat]

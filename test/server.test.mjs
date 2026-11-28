@@ -38,7 +38,7 @@ test("exposes the three protocol tools, the lead's record, and a history listing
   assert.match(start.description, /^ {10}opencode: opencode, openrouter\/deepseek\/deepseek-v4\.1-flash-1017#high$/m);
   assert.match(start.description, /targets: \["all"\]/);
   assert.doesNotMatch(start.description, /claude:claude-opus|allowed_models|suffix/);
-  assert.deepEqual(req.properties.mode.enum, ['explore', 'review', 'debate']);
+  assert.deepEqual(req.properties.mode.enum, ['explore', 'review', 'debate', 'research']);
   assert.equal((req.required ?? []).includes('mode'), false, 'a mode left out is read from the context');
   assert.equal(req.additionalProperties, false, 'requests must not accept extra fields');
   await close();

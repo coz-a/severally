@@ -166,7 +166,7 @@ export const requestSchema = z
  * }} CountedRequest
  */
 
-/** @typedef {'explore' | 'review' | 'debate'} Mode */
+/** @typedef {'explore' | 'review' | 'debate' | 'research'} Mode */
 /** @typedef {z.output<typeof requestSchema>} ValidRequest */
 /** @typedef {z.output<typeof contextSchema>} ValidContext */
 

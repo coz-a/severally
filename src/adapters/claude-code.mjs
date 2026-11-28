@@ -31,7 +31,7 @@
 import os from 'node:os';
 import { POLICY, PROTECTED_FILE_NAMES, protectedRoots } from '../policy.mjs';
 import { classifyMessage } from '../failures.mjs';
-import { CONSULT_RESULT_SCHEMA } from '../result-schema.mjs';
+import { resultSchema } from '../result-schema.mjs';
 
 /** @typedef {import('../run.mjs').BuildRequest} BuildRequest */
 /** @typedef {import('../run.mjs').Invocation} Invocation */
@@ -112,7 +112,7 @@ export function protectedReadRules() {
  * @param {BuildRequest} req
  * @returns {Invocation}
  */
-export function buildInvocation({ workdir, guardrails, consultant, hasExposedPaths = false, network = 'on' }) {
+export function buildInvocation({ workdir, guardrails, consultant, hasExposedPaths = false, network = 'on', mode = null }) {
   const t = POLICY.clis['claude-code'];
   const chosen = consultant.model;
   const web = network !== 'off';
@@ -147,7 +147,7 @@ export function buildInvocation({ workdir, guardrails, consultant, hasExposedPat
     '--output-format',
     'json',
     '--json-schema',
-    JSON.stringify(CONSULT_RESULT_SCHEMA),
+    JSON.stringify(resultSchema(mode)),
     '--max-budget-usd',
     String(consultant.maxBudgetUsd ?? 10),
     '--append-system-prompt',

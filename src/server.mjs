@@ -11,7 +11,7 @@ import { exportChain, ExportError } from './export.mjs';
 
 /** @typedef {import('@modelcontextprotocol/server').CallToolResult} CallToolResult */
 
-export const SEVERALLY_VERSION = '2.15.0';
+export const SEVERALLY_VERSION = '2.16.0';
 
 // consult_get waits this long when no wait_ms is given: a call that forgot it
 // would otherwise return at once and be repeated. Up to 45 s, under the 60 s
@@ -118,6 +118,8 @@ even empty, replace them. Files are recopied in their current state; add expose_
 retry_of: failed job_id alone replays saved inputs in a new chain, with current files and a link to the failure.
 Use successful group answers first; retry only failed members after fixing auth/quota causes. No other request fields.
 mode defaults from context: facts = explore, proposal = review, proposal + counterpoints = debate.
+mode: research is by name only: each consultant investigates the question on the web and cites its sources; needs
+network on. Its long report is in that consultant's own answer (consult_get with its job_id), not in a group view.
 For code: expose_diff: { repo, base? } for changes, expose_paths: [absolute paths] for relevant callers, tests and config.
 Files are copied read-only, secrets masked; symlinks/protected paths skipped. Caps: 20 entries, 500 files, 5 MB.
 Inspect files_exposed and the manifest; missing premises stay unknown. Other context: facts, artifacts (logs/test output).
