@@ -114,3 +114,22 @@ test('a list cut to its limit says how long it had been', () => {
   assert.deepEqual(quality.list_truncated, { findings: n });
   assert.equal('list_truncated' in normalizeResult(full).quality, false);
 });
+
+test('an answer no object can be read from keeps why the parser stopped and both of its ends', () => {
+  const cut = `{"summary":"${'x'.repeat(3000)}","stance":"proceed","findings":[{"point":"the last thing written`;
+  assert.throws(
+    () => normalizeResult(cut),
+    (err) => {
+      assert.equal(err.message, 'consultant did not return a JSON object');
+      assert.match(err.detail, /^Unterminated string/);
+      assert.match(err.detail, /\| 3\d\d\d chars \|/);
+      assert.ok(err.detail.endsWith('the last thing written'));
+      assert.ok(err.detail.length < 1200, 'fits what the record keeps');
+      return true;
+    },
+  );
+  assert.throws(
+    () => normalizeResult('I will read the files first.'),
+    (err) => /^no "\{" in the answer/.test(err.detail),
+  );
+});

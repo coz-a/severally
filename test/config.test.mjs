@@ -264,6 +264,58 @@ test('config.example.json is a config the server accepts', async () => {
   assert.deepEqual(buildConsultants(parseJsonc(text)).problems, []);
 });
 
+test('OpenCode web search has its service chosen in the sandbox config, by the operator when they name one', async () => {
+  // In a child, so the sandbox module sees this config rather than the first one loaded here.
+  const sandboxUrl = new URL('../src/adapters/opencode-sandbox.mjs', import.meta.url).href;
+  const written = (/** @type {string} */ config, network = 'on') => {
+    const work = path.join(tmp(), 'job_x', 'work');
+    fs.mkdirSync(work, { recursive: true });
+    const out = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const { prepareSandbox } = await import(${JSON.stringify(sandboxUrl)});
+    const sb = prepareSandbox({ workdir: ${JSON.stringify(work)}, network: ${JSON.stringify(network)} });
+    console.log(JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(sb.root, '.config', 'opencode', 'opencode.json'), 'utf8')), kept: sb.tools }));
+  `,
+      ],
+      { env: { ...process.env, SEVERALLY_CONFIG: config }, encoding: 'utf8' },
+    );
+    return JSON.parse(out);
+  };
+
+  // Unchosen, OpenCode asks which service to use; nobody answers a consultant, and the search is cancelled.
+  const dflt = written(writeConfig({}));
+  assert.deepEqual(dflt.websearch, { provider: 'random' });
+  assert.equal(dflt.permission.websearch, 'allow');
+
+  const named = writeConfig({ clis: { opencode: { websearch: 'exa' } } });
+  assert.equal((await loadPolicy({ SEVERALLY_CONFIG: named }, 'oc-search-named')).POLICY.clis.opencode.websearch, 'exa');
+  assert.deepEqual(written(named).websearch, { provider: 'exa' });
+
+  for (const off of [written(writeConfig({ clis: { opencode: { websearch: false } } })), written(named, 'off')]) {
+    assert.equal(off.websearch, false);
+    assert.equal(off.permission.websearch, 'deny');
+    assert.equal(off.tools.websearch, false, 'a search that cannot run is not offered');
+  }
+  const noSearch = written(writeConfig({ clis: { opencode: { websearch: false } } }));
+  assert.equal(noSearch.permission.webfetch, 'allow');
+  assert.deepEqual(noSearch.kept, ['read', 'webfetch'], 'the boundary record lists what the consultant had');
+  assert.deepEqual(dflt.kept, ['read', 'webfetch', 'websearch']);
+
+  for (const [bad, why] of [
+    [{ codex: { websearch: 'exa' } }, /only OpenCode/],
+    [{ opencode: { websearch: true } }, /false or the name/],
+    [{ opencode: { websearch: 'Exa Search' } }, /false or the name/],
+  ]) {
+    const p = await loadPolicy({ SEVERALLY_CONFIG: writeConfig({ clis: bad }) }, `oc-search-bad-${Math.random()}`);
+    assert.match(p.configWarnings().join(), why);
+  }
+});
+
 test('OpenCode provider definitions reach the sandbox config and nowhere else', async () => {
   const provider = {
     local: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'http://127.0.0.1:11434/v1' }, models: { 'qwen3:8b': {} } },

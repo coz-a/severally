@@ -453,22 +453,36 @@ export function runChild({
   };
 
   // With compactLine, stdout is captured a whole line at a time so the adapter
-  // can shrink each event before it counts against the cap. The pending
-  // partial line is bounded by the cap too; past it, the line is kept as is.
+  // can shrink each event before it counts against the cap. A line still
+  // arriving is held up to rawLineMax, well past the cap: a tool result that
+  // carries a whole image is one line, and counting it unshrunk filled the
+  // capture and cut off the answer written after it. A line past that limit
+  // is dropped up to its newline, and the capture is marked truncated.
   let pending = '';
+  let dropping = false;
   const byLine = Boolean(compactLine || settleAfter || onOutputLine);
   const compact = compactLine ?? ((/** @type {string} */ l) => l);
-  const flushLines = () => {
-    const lines = pending.split('\n');
-    pending = lines.pop() ?? '';
-    for (const l of lines) {
-      if (settleAfter) watch(l);
-      onOutputLine?.(l);
-      append('out', `${compact(l)}\n`);
-    }
-    if (pending.length > cap) {
-      append('out', pending);
+  const takeLines = (/** @type {string} */ chunk) => {
+    const pieces = chunk.split('\n');
+    for (const [i, piece] of pieces.entries()) {
+      if (!dropping) {
+        pending += piece;
+        if (pending.length > POLICY.output.rawLineMax) {
+          dropping = true;
+          truncated = true;
+          pending = '';
+        }
+      }
+      if (i === pieces.length - 1) break; // the last piece is a line still arriving
+      if (dropping) {
+        dropping = false;
+        continue;
+      }
+      const line = pending;
       pending = '';
+      if (settleAfter) watch(line);
+      onOutputLine?.(line);
+      append('out', `${compact(line)}\n`);
     }
   };
   // Decode as a stream: a multibyte character split across two chunks would
@@ -477,8 +491,7 @@ export function runChild({
   child.stderr.setEncoding('utf8');
   child.stdout.on('data', (c) => {
     if (!byLine) return append('out', c);
-    pending += c;
-    flushLines();
+    takeLines(c);
   });
   child.stderr.on('data', (c) => append('err', c));
 

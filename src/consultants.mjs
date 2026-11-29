@@ -338,7 +338,7 @@ export function sameModel(callerModel, consultantModel) {
 }
 
 const TOP_KEYS = ['server', 'clis', 'consultants', 'ranking'];
-const CLI_KEYS = ['enabled', 'note', 'bin', 'args', 'env', 'provider'];
+const CLI_KEYS = ['enabled', 'note', 'bin', 'args', 'env', 'provider', 'websearch'];
 const CONSULTANT_KEYS = [
   'cli',
   'model',
@@ -445,6 +445,13 @@ export function buildConsultants(config) {
           if (id !== 'opencode') problems.push(`clis.${id}.provider: only OpenCode takes provider definitions`);
           else if (!(isObject(def.provider) && Object.values(def.provider).every(isObject)))
             problems.push(`clis.${id}.provider: must be an object of provider objects, as in opencode.json`);
+        }
+        if (def.websearch !== undefined) {
+          if (id !== 'opencode') problems.push(`clis.${id}.websearch: only OpenCode has its search service chosen here`);
+          else if (!(def.websearch === false || (typeof def.websearch === 'string' && /^[a-z0-9_-]+$/.test(def.websearch))))
+            problems.push(
+              `clis.${id}.websearch: must be false or the name of a search service OpenCode knows ("random", "exa", ...)`,
+            );
         }
         if (problems.length > before) brokenClis[id] = problems.slice(before);
       }
