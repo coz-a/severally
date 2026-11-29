@@ -84,7 +84,7 @@ export function brokenConsultant(name) {
 }
 
 /**
- * One CLI's section of the config file. `args`, `env` and `provider` are read
+ * One CLI's section of the config file. `args`, `env`, `provider` and `websearch` are read
  * only after buildConsultants has checked them (a section with a mistake is
  * replaced by a disabled one in cfgCli), so they have the types given here.
  * @typedef {object} CliSection
@@ -94,6 +94,7 @@ export function brokenConsultant(name) {
  * @property {string[]} [args]
  * @property {Record<string, string>} [env]
  * @property {Record<string, Record<string, unknown>>} [provider]
+ * @property {string | false} [websearch]
  */
 
 /** @type {Record<string, unknown>} */
@@ -336,6 +337,12 @@ export const POLICY = Object.freeze({
       // the only way to reach a provider the sandbox's empty HOME would not
       // know, such as a local OpenAI-compatible server.
       provider: cfgCli('opencode').provider ?? {},
+      // The search service the consultant's websearch tool calls, or false
+      // for no search. OpenCode asks which one to use the first time, and a
+      // consultant has nobody to answer: unchosen, every search is cancelled
+      // and the run ends as an error. "random" is OpenCode's own choice among
+      // the services it can reach without a key.
+      websearch: cfgCli('opencode').websearch ?? 'random',
     }),
   }),
   // Who can be asked, in config order, and how a name that fits several is
@@ -394,6 +401,11 @@ export const POLICY = Object.freeze({
   output: Object.freeze({
     // Raw child stdout/stderr kept per stream before truncation.
     rawCaptureMax: 400_000,
+    // One stdout line held while it is still arriving, before the adapter
+    // shrinks it. A tool result is one line however large the file it read:
+    // an exposed image arrives base64, so the limit clears exposeBytesMax
+    // encoded twice over.
+    rawLineMax: 16_000_000,
     summaryMax: 8_000,
     itemTextMax: 4_000,
     listMax: 30,

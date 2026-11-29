@@ -174,6 +174,9 @@ export function prepareSandbox({ workdir, network = 'on' }) {
   }
   fs.chmodSync(root, 0o700);
   writeReadGuard(configDir, workdir);
+  const search = network === 'off' ? false : POLICY.clis.opencode.websearch;
+  // The allowed tools this consultation goes without: denied, hidden and left out of its boundary record.
+  const off = new Set([...(network === 'off' ? WEB_TOOLS : []), ...(search === false ? ['websearch'] : [])]);
 
   fs.writeFileSync(
     path.join(configDir, 'opencode.json'),
@@ -183,11 +186,13 @@ export function prepareSandbox({ workdir, network = 'on' }) {
           // Anything not named below is refused, so a tool a later release adds is not let through.
           '*': 'deny',
           ...Object.fromEntries(SANDBOX_DENY.map((name) => [name, 'deny'])),
-          ...Object.fromEntries(SANDBOX_ALLOW.map((name) => [name, network === 'off' && WEB_TOOLS.has(name) ? 'deny' : 'allow'])),
+          ...Object.fromEntries(SANDBOX_ALLOW.map((name) => [name, off.has(name) ? 'deny' : 'allow'])),
           read: readRules(workdir),
           external_directory: readRules(workdir),
         },
-        tools: { ...SANDBOX_TOOLS_OFF, ...(network === 'off' ? { webfetch: false, websearch: false } : {}) },
+        tools: { ...SANDBOX_TOOLS_OFF, ...Object.fromEntries([...off].map((name) => [name, false])) },
+        // Chosen here because the consultant cannot be asked: see POLICY.clis.opencode.websearch.
+        websearch: search === false ? false : { provider: search },
         // The recursion barrier proper is the empty HOME: no user config
         // survives it. This key documents the posture in the one config the
         // child does read, and holds even if a future version widens where
@@ -224,7 +229,7 @@ export function prepareSandbox({ workdir, network = 'on' }) {
   const sandbox = {
     root,
     credentials,
-    tools: SANDBOX_ALLOW.filter((t) => network !== 'off' || !WEB_TOOLS.has(t)),
+    tools: SANDBOX_ALLOW.filter((t) => !off.has(t)),
     // The exact path searched, so a caller that has to report `credentials:
     // "missing"` can say where it looked instead of leaving the operator to
     // guess which HOME severally read.

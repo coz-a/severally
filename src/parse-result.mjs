@@ -189,6 +189,25 @@ function mapList(raw, fields, { requiredField, idPrefix = null }) {
 }
 
 /**
+ * What to keep of an answer no object could be read from: why the parser
+ * stopped, how long the answer was, and its two ends. An answer cut off before
+ * its closing brace reads as sound from the head alone.
+ * @param {string} raw
+ */
+function notJson(raw) {
+  let why = 'no "{" in the answer';
+  const start = raw.indexOf('{');
+  if (start !== -1) {
+    try {
+      JSON.parse(raw.slice(start));
+    } catch (err) {
+      why = err instanceof Error ? err.message.slice(0, 160) : String(err);
+    }
+  }
+  return `${why} | ${raw.length} chars | ${raw.length > 900 ? `${raw.slice(0, 500)} ... ${raw.slice(-400)}` : raw}`;
+}
+
+/**
  * @param {Record<string, unknown> | string} raw  parsed JSON object, or raw text to mine one out of
  * @param {{ mode?: string | null }} [opts]  the round's mode: research answers carry a report
  * @returns {{result: ConsultResult, quality: import('./store.mjs').Quality}}
@@ -197,7 +216,7 @@ export function normalizeResult(raw, { mode = null } = {}) {
   const research = mode === 'research';
   const objIn = typeof raw === 'string' ? extractJson(raw) : raw;
   if (!objIn || typeof objIn !== 'object' || Array.isArray(objIn)) {
-    throw new OutputError('consultant did not return a JSON object', typeof raw === 'string' ? raw.slice(0, 2000) : String(raw));
+    throw new OutputError('consultant did not return a JSON object', typeof raw === 'string' ? notJson(raw) : String(raw));
   }
   const { value: src, redacted } = redactWithReport(objIn);
 

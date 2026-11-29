@@ -983,6 +983,13 @@ function buildConsultants(config2) {
           else if (!(isObject(def.provider) && Object.values(def.provider).every(isObject)))
             problems.push(`clis.${id2}.provider: must be an object of provider objects, as in opencode.json`);
         }
+        if (def.websearch !== void 0) {
+          if (id2 !== "opencode") problems.push(`clis.${id2}.websearch: only OpenCode has its search service chosen here`);
+          else if (!(def.websearch === false || typeof def.websearch === "string" && /^[a-z0-9_-]+$/.test(def.websearch)))
+            problems.push(
+              `clis.${id2}.websearch: must be false or the name of a search service OpenCode knows ("random", "exa", ...)`
+            );
+        }
         if (problems.length > before) brokenClis[id2] = problems.slice(before);
       }
     }
@@ -1126,7 +1133,7 @@ var init_consultants = __esm({
       return 0;
     };
     TOP_KEYS = ["server", "clis", "consultants", "ranking"];
-    CLI_KEYS = ["enabled", "note", "bin", "args", "env", "provider"];
+    CLI_KEYS = ["enabled", "note", "bin", "args", "env", "provider", "websearch"];
     CONSULTANT_KEYS = [
       "cli",
       "model",
@@ -1452,7 +1459,13 @@ var init_policy = __esm({
           // opencode.json `provider` definitions copied into the sandbox config:
           // the only way to reach a provider the sandbox's empty HOME would not
           // know, such as a local OpenAI-compatible server.
-          provider: cfgCli("opencode").provider ?? {}
+          provider: cfgCli("opencode").provider ?? {},
+          // The search service the consultant's websearch tool calls, or false
+          // for no search. OpenCode asks which one to use the first time, and a
+          // consultant has nobody to answer: unchosen, every search is cancelled
+          // and the run ends as an error. "random" is OpenCode's own choice among
+          // the services it can reach without a key.
+          websearch: cfgCli("opencode").websearch ?? "random"
         })
       }),
       // Who can be asked, in config order, and how a name that fits several is
@@ -1508,6 +1521,11 @@ var init_policy = __esm({
       output: Object.freeze({
         // Raw child stdout/stderr kept per stream before truncation.
         rawCaptureMax: 4e5,
+        // One stdout line held while it is still arriving, before the adapter
+        // shrinks it. A tool result is one line however large the file it read:
+        // an exposed image arrives base64, so the limit clears exposeBytesMax
+        // encoded twice over.
+        rawLineMax: 16e6,
         summaryMax: 8e3,
         itemTextMax: 4e3,
         listMax: 30,
@@ -38224,11 +38242,23 @@ function mapList(raw, fields, { requiredField, idPrefix = null }) {
   }
   return out;
 }
+function notJson(raw) {
+  let why = 'no "{" in the answer';
+  const start = raw.indexOf("{");
+  if (start !== -1) {
+    try {
+      JSON.parse(raw.slice(start));
+    } catch (err) {
+      why = err instanceof Error ? err.message.slice(0, 160) : String(err);
+    }
+  }
+  return `${why} | ${raw.length} chars | ${raw.length > 900 ? `${raw.slice(0, 500)} ... ${raw.slice(-400)}` : raw}`;
+}
 function normalizeResult(raw, { mode = null } = {}) {
   const research = mode === "research";
   const objIn = typeof raw === "string" ? extractJson(raw) : raw;
   if (!objIn || typeof objIn !== "object" || Array.isArray(objIn)) {
-    throw new OutputError("consultant did not return a JSON object", typeof raw === "string" ? raw.slice(0, 2e3) : String(raw));
+    throw new OutputError("consultant did not return a JSON object", typeof raw === "string" ? notJson(raw) : String(raw));
   }
   const { value: src, redacted } = redactWithReport(objIn);
   const summary = clampText(src.summary, O.summaryMax);
@@ -38507,28 +38537,38 @@ function runChild({
     }
   };
   let pending = "";
+  let dropping = false;
   const byLine = Boolean(compactLine3 || settleAfter3 || onOutputLine);
   const compact = compactLine3 ?? ((l) => l);
-  const flushLines = () => {
-    const lines = pending.split("\n");
-    pending = lines.pop() ?? "";
-    for (const l of lines) {
-      if (settleAfter3) watch(l);
-      onOutputLine?.(l);
-      append("out", `${compact(l)}
-`);
-    }
-    if (pending.length > cap) {
-      append("out", pending);
+  const takeLines = (chunk) => {
+    const pieces = chunk.split("\n");
+    for (const [i, piece] of pieces.entries()) {
+      if (!dropping) {
+        pending += piece;
+        if (pending.length > POLICY.output.rawLineMax) {
+          dropping = true;
+          truncated = true;
+          pending = "";
+        }
+      }
+      if (i === pieces.length - 1) break;
+      if (dropping) {
+        dropping = false;
+        continue;
+      }
+      const line = pending;
       pending = "";
+      if (settleAfter3) watch(line);
+      onOutputLine?.(line);
+      append("out", `${compact(line)}
+`);
     }
   };
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   child.stdout.on("data", (c) => {
     if (!byLine) return append("out", c);
-    pending += c;
-    flushLines();
+    takeLines(c);
   });
   child.stderr.on("data", (c) => append("err", c));
   const timer = setTimeout(() => {
@@ -40206,6 +40246,8 @@ function prepareSandbox2({ workdir, network = "on" }) {
   }
   fs9.chmodSync(root, 448);
   writeReadGuard(configDir, workdir);
+  const search = network === "off" ? false : POLICY.clis.opencode.websearch;
+  const off = /* @__PURE__ */ new Set([...network === "off" ? WEB_TOOLS2 : [], ...search === false ? ["websearch"] : []]);
   fs9.writeFileSync(
     path12.join(configDir, "opencode.json"),
     `${JSON.stringify(
@@ -40214,11 +40256,13 @@ function prepareSandbox2({ workdir, network = "on" }) {
           // Anything not named below is refused, so a tool a later release adds is not let through.
           "*": "deny",
           ...Object.fromEntries(SANDBOX_DENY2.map((name) => [name, "deny"])),
-          ...Object.fromEntries(SANDBOX_ALLOW2.map((name) => [name, network === "off" && WEB_TOOLS2.has(name) ? "deny" : "allow"])),
+          ...Object.fromEntries(SANDBOX_ALLOW2.map((name) => [name, off.has(name) ? "deny" : "allow"])),
           read: readRules(workdir),
           external_directory: readRules(workdir)
         },
-        tools: { ...SANDBOX_TOOLS_OFF, ...network === "off" ? { webfetch: false, websearch: false } : {} },
+        tools: { ...SANDBOX_TOOLS_OFF, ...Object.fromEntries([...off].map((name) => [name, false])) },
+        // Chosen here because the consultant cannot be asked: see POLICY.clis.opencode.websearch.
+        websearch: search === false ? false : { provider: search },
         // The recursion barrier proper is the empty HOME: no user config
         // survives it. This key documents the posture in the one config the
         // child does read, and holds even if a future version widens where
@@ -40248,7 +40292,7 @@ function prepareSandbox2({ workdir, network = "on" }) {
   const sandbox = {
     root,
     credentials,
-    tools: SANDBOX_ALLOW2.filter((t) => network !== "off" || !WEB_TOOLS2.has(t)),
+    tools: SANDBOX_ALLOW2.filter((t) => !off.has(t)),
     // The exact path searched, so a caller that has to report `credentials:
     // "missing"` can say where it looked instead of leaving the operator to
     // guess which HOME severally read.
@@ -43627,7 +43671,7 @@ var init_server = __esm({
     init_schema();
     init_jobs();
     init_export();
-    SEVERALLY_VERSION = "2.16.0";
+    SEVERALLY_VERSION = "2.17.0";
     DEFAULT_WAIT_MS = process.env.SEVERALLY_MAX_WAIT_MS ? POLICY.maxWaitMs : Math.min(POLICY.maxWaitMs, 45e3);
     PROGRESS_EVERY_MS = 15e3;
     semver = (v) => String(v).split(".").map(Number);
