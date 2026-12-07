@@ -252,7 +252,7 @@ test('a transient refusal is rate_limited, a used-up quota stays usage_limit', (
   assert.equal(classifyMessage('429 insufficient_quota'), 'usage_limit');
   assert.equal(classifyMessage('401 invalid api key'), 'auth');
   assert.equal(classifyMessage('API Error: 429 Too Many Requests'), 'rate_limited');
-  assert.equal(classifyMessage('RESOURCE_EXHAUSTED'), 'cli_error');
+  assert.equal(classifyMessage('RESOURCE_EXHAUSTED'), 'rate_limited');
   assert.equal(classifyMessage('429 insufficient_quota: invalid api key'), 'usage_limit');
   assert.equal(classifyMessage('Overloaded'), 'rate_limited');
   assert.equal(classifyMessage("You've hit your usage limit"), 'usage_limit');
@@ -275,6 +275,23 @@ test('a transient refusal is rate_limited, a used-up quota stays usage_limit', (
   assert.equal(classifyMessage('API Error: 400 bad request; 401 bytes'), 'cli_error');
   assert.equal(isRetriable('rate_limited'), true);
   assert.equal(isRetriable('usage_limit'), false);
+});
+
+test('used-up quotas in the words the CLIs and APIs use are usage_limit', () => {
+  // Messages seen in consultation records, and the API quota wording.
+  /** @type {Array<[string, string]>} */
+  const cases = [
+    [
+      'This request requires more credits, or fewer max_tokens. You requested up to 256000 tokens, but can only afford 10626.',
+      'usage_limit',
+    ],
+    ["You've hit your weekly limit · resets 1pm (Asia/Tokyo)", 'usage_limit'],
+    ["You've hit your limit · resets 3pm", 'usage_limit'],
+    ['5-hour limit reached ∙ resets 3am', 'usage_limit'],
+    ['You exceeded your current quota, please check your plan and billing details.', 'usage_limit'],
+    ['Rate limit reached for requests per min', 'rate_limited'],
+  ];
+  for (const [message, kind] of cases) assert.equal(classifyMessage(message), kind, message);
 });
 
 test('a rate-limited run is re-run once and the earlier failure is kept', async () => {

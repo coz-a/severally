@@ -197,6 +197,11 @@ from. Exporting works only when the lead is Claude Code or Antigravity (see [Ser
 but it keeps the key out of the config file: a variable named by an `{env:NAME}` in this provider config is
 passed to the OpenCode consultant, while other services' credentials are still dropped.
 
+OpenCode asks for as many output tokens as the model allows, up to 256,000. When the OpenRouter balance cannot
+cover that, OpenRouter refuses the request ("requires more credits, or fewer max_tokens"), however short the answer
+would be. severally reports this as `usage_limit`. To ask for less, set the model's output limit as in
+`opencode.json`, for example `"models": { "qwen/qwen3.7-plus": { "limit": { "output": 32000 } } }`.
+
 The two named entries above use the same OpenCode CLI with different models. Replace the example model IDs with
 IDs available to your provider and preserve any other consultants you want: an explicit `consultants` object
 replaces the built-in list. A generic request for `opencode` may match both entries; name `qwen` or `kimi`

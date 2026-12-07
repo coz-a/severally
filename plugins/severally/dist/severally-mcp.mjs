@@ -38400,7 +38400,7 @@ var init_failures = __esm({
     "use strict";
     RULES = [
       [
-        /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|reached your .* limit|insufficient_quota|credit balance)\b/i,
+        /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|more credits|reached your .* limit|hit your (weekly |daily |monthly |\d+-hour )?limit|(weekly|daily|monthly|\d+-hour) limit reached|exceeded your (current )?quota|insufficient_quota|credit balance)\b/i,
         "usage_limit",
         []
       ],
@@ -38410,7 +38410,7 @@ var init_failures = __esm({
         ["401", "403"]
       ],
       [
-        /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable)\b/i,
+        /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable|resource_exhausted)\b/i,
         "rate_limited",
         ["429", "502", "503", "529"]
       ],
@@ -39494,6 +39494,7 @@ var init_codex = __esm({
 // src/adapters/claude-code.mjs
 var claude_code_exports = {};
 __export(claude_code_exports, {
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS2,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS2,
   RESERVED_FLAGS: () => RESERVED_FLAGS2,
   boundary: () => boundary2,
@@ -39503,6 +39504,7 @@ __export(claude_code_exports, {
   posixAbsolute: () => posixAbsolute,
   protectedReadRules: () => protectedReadRules,
   toolCalls: () => toolCalls2,
+  toolInputs: () => toolInputs2,
   usageRecord: () => usageRecord2
 });
 import os2 from "node:os";
@@ -39603,23 +39605,36 @@ function compactLine(line) {
   delete e.message.usage;
   return JSON.stringify(e);
 }
+function toolBlocks(stdout) {
+  return (stdout || "").split("\n").flatMap((line) => {
+    if (!line.startsWith("{") || !line.includes('"tool_')) return [];
+    try {
+      const content = JSON.parse(line)?.message?.content;
+      return Array.isArray(content) ? content : [];
+    } catch {
+      return [];
+    }
+  });
+}
 function toolCalls2({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
-  for (const line of (stdout || "").split("\n")) {
-    if (!line.startsWith("{") || !line.includes('"tool_')) continue;
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
-      if (c?.type === "tool_use" && c.name !== "StructuredOutput") seen.set(c.id ?? seen.size, c.name);
-      else if (c?.type === "tool_result" && c.is_error && seen.has(c.tool_use_id))
-        seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
-    }
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type === "tool_use" && c.name !== "StructuredOutput") seen.set(c.id ?? seen.size, c.name);
+    else if (c?.type === "tool_result" && c.is_error && seen.has(c.tool_use_id))
+      seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
+}
+function toolInputs2({ stdout }) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type !== "tool_use" || c.name === "StructuredOutput" || !c.input || typeof c.input !== "object") continue;
+    seen.set(
+      c.id ?? seen.size,
+      Object.entries(c.input).flatMap(([k, v]) => /path|pattern/i.test(k) && typeof v === "string" ? [v] : [])
+    );
+  }
+  return [...seen.values()].flat();
 }
 function interpret2({ stdout, stderr, code }) {
   const payload = lastJsonObject(stdout);
@@ -39684,7 +39699,7 @@ function boundary2({ args, hasExposedPaths }) {
     tools: tools.split(",")
   };
 }
-var FORBIDDEN_FLAGS2, RESERVED_FLAGS2, posixAbsolute, STREAM_EVENTS;
+var FORBIDDEN_FLAGS2, RESERVED_FLAGS2, posixAbsolute, STREAM_EVENTS, FILE_READ_TOOLS2;
 var init_claude_code = __esm({
   "src/adapters/claude-code.mjs"() {
     "use strict";
@@ -39731,6 +39746,7 @@ var init_claude_code = __esm({
     ];
     posixAbsolute = (p) => p.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
     STREAM_EVENTS = ["assistant", "user", "system", "rate_limit_event", "stream_event"];
+    FILE_READ_TOOLS2 = ["Read", "Grep"];
   }
 });
 
@@ -39925,7 +39941,7 @@ var init_antigravity_sandbox = __esm({
 var antigravity_exports = {};
 __export(antigravity_exports, {
   ALLOWED_TOOLS: () => ALLOWED_TOOLS,
-  FILE_READ_TOOLS: () => FILE_READ_TOOLS2,
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS3,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS3,
   RESERVED_FLAGS: () => RESERVED_FLAGS3,
   boundary: () => boundary3,
@@ -39937,7 +39953,7 @@ __export(antigravity_exports, {
   settleAfter: () => settleAfter2,
   stopSignal: () => stopSignal,
   toolCalls: () => toolCalls3,
-  toolInputs: () => toolInputs2,
+  toolInputs: () => toolInputs3,
   usageRecord: () => usageRecord3
 });
 import fs7 from "node:fs";
@@ -39996,7 +40012,7 @@ function toolCalls3({ stdout }) {
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
 }
-function toolInputs2({ stdout }) {
+function toolInputs3({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
   for (const e of events(stdout)) {
     const s2 = e.event === "step_update" ? e.step_update : null;
@@ -40098,7 +40114,7 @@ function boundary3({ sandbox }) {
     tools: [...tools]
   };
 }
-var FORBIDDEN_FLAGS3, RESERVED_FLAGS3, FILE_READ_TOOLS2, stopSignal;
+var FORBIDDEN_FLAGS3, RESERVED_FLAGS3, FILE_READ_TOOLS3, stopSignal;
 var init_antigravity = __esm({
   "src/adapters/antigravity.mjs"() {
     "use strict";
@@ -40126,7 +40142,7 @@ var init_antigravity = __esm({
       "-i"
     ];
     RESERVED_FLAGS3 = ["--print", "-p", "--prompt", "--project", "--remote-control", "--effort"];
-    FILE_READ_TOOLS2 = ["view_file", "read_file"];
+    FILE_READ_TOOLS3 = ["view_file", "read_file"];
     stopSignal = "SIGQUIT";
   }
 });
@@ -40419,7 +40435,7 @@ var init_opencode_sandbox = __esm({
 // src/adapters/opencode.mjs
 var opencode_exports = {};
 __export(opencode_exports, {
-  FILE_READ_TOOLS: () => FILE_READ_TOOLS3,
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS4,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS4,
   RESERVED_FLAGS: () => RESERVED_FLAGS4,
   boundary: () => boundary4,
@@ -40433,7 +40449,7 @@ __export(opencode_exports, {
   recoverAuthFailure: () => recoverAuthFailure,
   resetProbe: () => resetProbe,
   toolCalls: () => toolCalls4,
-  toolInputs: () => toolInputs3,
+  toolInputs: () => toolInputs4,
   usageRecord: () => usageRecord4
 });
 async function prepare() {
@@ -40647,7 +40663,7 @@ function toolCalls4({ stdout }) {
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
 }
-function toolInputs3({ stdout }) {
+function toolInputs4({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
   for (const e of events2(stdout)) {
     if (e.type === "tool_use" && e.part?.tool)
@@ -40699,7 +40715,7 @@ function boundary4({ sandbox }) {
     tools: [...tools]
   };
 }
-var FORBIDDEN_FLAGS4, standaloneSupport, probePromise, RESERVED_FLAGS4, INPUT_KEY, FILE_READ_TOOLS3;
+var FORBIDDEN_FLAGS4, standaloneSupport, probePromise, RESERVED_FLAGS4, INPUT_KEY, FILE_READ_TOOLS4;
 var init_opencode = __esm({
   "src/adapters/opencode.mjs"() {
     "use strict";
@@ -40733,7 +40749,7 @@ var init_opencode = __esm({
     probePromise = null;
     RESERVED_FLAGS4 = ["--model", "--standalone", "--wizard"];
     INPUT_KEY = /path|pattern/i;
-    FILE_READ_TOOLS3 = ["read", "grep"];
+    FILE_READ_TOOLS4 = ["read", "grep"];
   }
 });
 
