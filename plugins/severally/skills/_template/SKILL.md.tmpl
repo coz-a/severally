@@ -1,6 +1,6 @@
 ---
 name: severally
-description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from {{DESCRIPTION_PEERS}} through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ({{TRIGGERS}}, "second opinion", "セカンドオピニオン").
+description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from {{DESCRIPTION_PEERS}}, through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ({{TRIGGERS}}, "second opinion", "セカンドオピニオン").
 ---
 
 # Consulting a peer agent
@@ -30,6 +30,9 @@ Use the premises already available in the conversation; do not make the user fil
    }})
    ```
 
+   When you expose files, also pass `network: "off"` unless the question needs the web (research mode, or
+   checking current documentation): a consultant that reads your files and browses could carry what it read
+   out in a URL.
    A self-contained question needs no files. Put extra premises in `context.facts`, test output or logs in
    `context.artifacts`. Leave `mode` out: facts imply explore, a `proposal` implies review, opposing
    `counterpoints` imply debate. Ask for one decision, not a broad investigation that may exhaust the timeout.

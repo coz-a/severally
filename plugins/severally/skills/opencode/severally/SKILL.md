@@ -1,6 +1,6 @@
 ---
 name: severally
-description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex or Claude Code or Antigravity through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "get GPT to review this", "gptと相談して", "gptにレビューしてもらって", "ask Claude", "get Claude to review this", "Claudeに聞いて", "Claudeにレビューしてもらって", "ask Gemini", "get Gemini to review this", "Geminiと相談して", "Geminiにレビューしてもらって", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "両方に相談して", "ask everyone", "ask both", "みんなに調べてもらって", "have everyone research this", "second opinion", "セカンドオピニオン").
+description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex, Claude Code or Antigravity, or a fresh OpenCode session, through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "gptと相談して", "ask Claude", "Claudeに聞いて", "ask Gemini", "Geminiと相談して", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "ask everyone", "みんなに調べてもらって", "have everyone research this", "second opinion", "セカンドオピニオン").
 ---
 
 # Consulting a peer agent
@@ -35,6 +35,9 @@ Use the premises already available in the conversation; do not make the user fil
    }})
    ```
 
+   When you expose files, also pass `network: "off"` unless the question needs the web (research mode, or
+   checking current documentation): a consultant that reads your files and browses could carry what it read
+   out in a URL.
    A self-contained question needs no files. Put extra premises in `context.facts`, test output or logs in
    `context.artifacts`. Leave `mode` out: facts imply explore, a `proposal` implies review, opposing
    `counterpoints` imply debate. Ask for one decision, not a broad investigation that may exhaust the timeout.

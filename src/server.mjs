@@ -127,6 +127,7 @@ For code: expose_diff: { repo, base? } for changes, expose_paths: [absolute path
 Files are copied read-only, secrets masked; symlinks/protected paths skipped. Caps: 20 entries, 500 files, 5 MB.
 Inspect files_exposed and the manifest; missing premises stay unknown. Other context: facts, artifacts (logs/test output).
 network: on/off controls web access, not model submission or local reads; boundary states CLI-specific enforcement.
+With exposed files pass network: off unless the question needs the web (research, current documentation).
 caller/caller_model identify you; initiator: user only when asked. Optional prediction: { expected, worry } stays local.`;
 
 // One consultation's record: the single form of consult_record, and each
