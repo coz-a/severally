@@ -259,8 +259,7 @@ executable admitted new siblings; and a legacy `jobs/<id>/home` created after la
 Existing legacy homes were denied, and public-file reads succeeded. Moving the executable outside the
 credential root kept replaced and new children of that root denied. Denying the whole root and adding a
 read exception for its executable directory also denied the executable in this probe, so that configuration
-cannot replace the entry snapshot. Avoid running pre-1.7
-severally alongside current consultations. These probes did not call a model or repeat an authenticated
+cannot replace the entry snapshot. These probes did not call a model or repeat an authenticated
 consultation; macOS and Windows remain untested for these cases.
 
 OpenCode denies protected paths in absolute and Location/worktree-relative form. Its `grep` and `glob` are

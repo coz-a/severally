@@ -25,7 +25,8 @@ checks the pricing assumptions, chooses what can be cached, and records what rem
 code changes, it sends those checks and the current files to the same consultant. The
 [worked example](docs/how-it-works.md#example) follows the separate recommendations through that decision.
 
-Consultations send the brief, exposed files and anything the consultant reads to that CLI's model.
+Consultations send the brief (the question and premises the lead writes), the files it hands over and anything
+the consultant reads to that CLI's model.
 Asking everyone spends quota per consultant. Read restrictions have CLI-specific gaps and untested environments;
 turning off the web still sends material to the model. See [what is sent and the protection limits](#what-a-consultant-can-see-and-do).
 
@@ -60,16 +61,11 @@ One line, on macOS, Linux and Windows (PowerShell or Command Prompt):
 npx -y severally-mcp@latest install
 ```
 
-If npm selects an existing global server from this source checkout, explicitly select the installer:
-
-```bash
-npx --yes --package=severally-mcp@latest -- severally-install
-```
-
 The installer registers severally with each CLI it finds on `PATH`. Add `--dry-run` at the end to print what it
 would change without changing anything.
 
 Then restart the clients: a running session does not reload the new registration.
+To update later, run the same command again and restart the clients.
 No configuration is normally needed. Continue with the [first question](#asking).
 
 To check the registration, see [CLI](#cli). Other install routes and platform-specific notes are in the
@@ -93,6 +89,11 @@ Ask Codex: Our public API must return data no more than 60 seconds old.
 The upstream data may already be 40 seconds old when fetched; assume zero fetch time.
 Is a fixed 30-second TTL reasonable? State the conditions and the smallest useful check.
 ```
+
+In Claude Code, the first consultation stops on an approval prompt for `consult_start` that shows the request
+about to be sent. It is the check before material leaves your machine. To stop being asked, choose "Yes, and don't
+ask again" (for that project), or install with `--allow-start` (for every project); see
+[permissions](docs/install.md#letting-consultations-start-without-the-prompt-too).
 
 An illustrative report follows. Actual answering models, point IDs and check results depend on the consultation:
 
@@ -132,25 +133,10 @@ same bug. A consultation takes time and real quota, so it is not for small fixes
 
 ### CLI
 
-Use the terminal to install or check the registration:
-
-```bash
-npx -y severally-mcp@latest install
-npx -y severally-mcp@latest status
-```
-
-`status` shows configuration, available consultants, registrations and login without starting a consultation
-or sending a prompt. It does not check remaining quota. See the [output and checks](docs/install.md#checking-the-registration),
-[installer options](docs/install.md#command-line), [updating](docs/install.md#updating) and
-[uninstalling](docs/install.md#uninstall). Restart the clients after updating.
-
-From a source checkout, diagnose an authenticated CLI with:
-
-```bash
-node scripts/doctor.mjs --target codex
-```
-
-This starts real consultations and spends quota. See [what it checks and its limits](docs/install.md#checking-cli-compatibility-after-an-update).
+`npx -y severally-mcp@latest status` shows configuration, available consultants, registrations and login without
+starting a consultation or sending a prompt. It does not check remaining quota. See the
+[output and checks](docs/install.md#checking-the-registration), [installer options](docs/install.md#command-line),
+[updating](docs/install.md#updating) and [uninstalling](docs/install.md#uninstall).
 Ask for consultations, follow-ups and Markdown exports in your agent's chat.
 
 ### Answers, checks and failures
@@ -159,7 +145,7 @@ The agent can work on independent tasks while it waits. Time varies with the CLI
 budget for the whole consultation is 30 minutes, separate from one `consult_get` wait; it can be configured.
 When asking several consultants, the lead can check the first answers while the others continue.
 Each answer includes a stance, a separate concrete recommendation, findings with grounds, unknowns and proposed checks.
-Matching stances can recommend different options; older answers without a recommendation remain not declared.
+Matching stances can recommend different options.
 A failure (`usage_limit`, `timeout` and so on) means no advice was obtained.
 
 The lead checks the claims that could change the decision and records evidence separately from adoption.
@@ -169,9 +155,8 @@ the successful answers remain usable; the agent can retry just the failed consul
 
 Ask "Stop the current consultation" to cancel, or "Check the answers that have arrived first" to use partial
 success. A timeout can mean the brief needs narrowing or the budget needs increasing; an authentication
-failure needs a login check with `status` before retrying. Cancellation requests process termination.
-Windows uses a launch Job to stop ordinary descendants even after the CLI exits; see the
-[requirements and stop limits](docs/how-it-works.md#records).
+failure needs a login check with `status` before retrying. Cancellation requests process termination; see the
+[stop limits](docs/how-it-works.md#records).
 
 ### Follow-ups and history
 
@@ -183,9 +168,7 @@ CLI's native session. Files are sent again in their current state, with changes 
 
 Consultations and verification records stay in `~/.severally/history/`. They can be updated from a later
 session or exported as Markdown with verified points, decision effects and unchecked counts before the full
-answers. A confirmed point means the check supported it within the recorded scope; it does not mean the lead adopted
-the advice. `refuted` means it did not hold in that check. Partial checks stay `unverified` with their limits recorded.
-See [modes and follow-up details](docs/how-it-works.md#how-a-consultation-runs) and
+answers. A confirmed point means the check supported it, not that the lead adopted the advice. See [modes and follow-up details](docs/how-it-works.md#how-a-consultation-runs) and
 [records](docs/how-it-works.md#records).
 
 ## Configuration
@@ -221,26 +204,25 @@ The server configures each consultant to prohibit:
 | OpenCode | yes (`read`) | permission rules and a pre-read realpath guard; limits below | none (its Code Mode `execute` is refused) | no | yes, unless `network: "off"` |
 
 Every consultant starts in a working directory of its own that holds only copies of the files you handed it, and
-the server does not tell it where your repository is. It can still read any file your user account can read, except
-the credential paths the table marks blocked. The one exception is Claude Code in a consultation that exposes files:
-it can then read only those copies.
-Codex cannot deny by name, so a repository's `.env` is readable. When the Codex executable is inside a credential
-root, as the standalone install under `~/.codex/packages` is, the entries already in that root are denied one by
-one, and a file created there during a consultation is readable; `status` notes this placement.
-Individually denied files replaced by rename and legacy job homes created after launch remain limitations.
-Do not run pre-1.7 severally alongside current consultations. OpenCode cannot guarantee reads against a path
-replacement between its guard and the read. The [mechanisms, tested conditions and limits](docs/how-it-works.md#how-a-consultant-is-kept-to-reading)
-state the CLI, OS and version scope. Arbitrary credential locations are not automatically found.
-On Windows, Codex runs in its MXC sandbox; where MXC is unavailable, it falls back to the elevated sandbox, which may
-need initial administrator approval.
+the server does not tell it where your repository is. Even so:
+
+- It can read any file your user account can read, except the credential paths the table marks blocked. Only
+  Claude Code, in a consultation that exposes files, is limited to those copies.
+- Codex cannot deny by name, so a repository's `.env` is readable.
+- Some reads are not stopped: a protected file replaced by rename during the run, a file created during the run
+  in a protected folder that holds the Codex executable (`status` notes this placement), and, for OpenCode, a path
+  replaced between its guard and the read. Credentials in places severally does not know are not found.
+- On Windows, Codex runs in its MXC sandbox, or in the elevated sandbox where MXC is unavailable, which may need
+  administrator approval once.
+
+The [mechanisms, tested conditions and limits](docs/how-it-works.md#how-a-consultant-is-kept-to-reading) give the
+CLI, OS and version for each.
 
 **A consultant that can both read your disk and browse could carry what it read out in a URL**, for example if a
 page it opens tells it to. To prevent that, the agent passes `network: "off"` when it hands over files, unless the
-question needs the web: every consultant in that round then has no web search or browsing. To make that the rule for every consultation, set `"server": { "network": "off" }`
-in the [config file](CONFIG.md#server-wide-keys); a request cannot turn it back on. The brief, and whatever a
+question needs the web: every consultant in that round then has no web search or browsing. To make that the rule
+for every consultation, set `"server": { "network": "off" }` in the [config file](CONFIG.md#server-wide-keys); a request cannot turn it back on. The brief, and whatever a
 consultant reads, still goes to that CLI's model.
-
-How each CLI is held to this is in [docs/how-it-works.md](docs/how-it-works.md#how-a-consultant-is-kept-to-reading).
 
 ## API
 
@@ -272,8 +254,7 @@ a large change, open an issue first so we can talk it over. Everyone taking part
 - After changing the source or the Skill template, run `npm run build`. The built server in
   `plugins/severally/dist/` and the generated Skills are committed, and CI fails when they are out of date.
 - `npm run live-check` and `npm run doctor` run real consultations against the CLIs you have installed, and spend
-  real quota. `doctor` also prints each CLI's version. Before a release, run both against the CLIs on hand and put the
-  versions, the date and the OS in the release notes.
+  real quota. `doctor` also prints each CLI's version.
 
 ## License
 

@@ -722,7 +722,8 @@ test('POSIX the runtime replaces a global severally-mcp package with severally-r
 });
 
 // The five tools that send nothing out are allowed in Claude Code only when
-// asked (a prompt at a terminal, or --allow-local-tools); consult_start never.
+// asked (a prompt at a terminal, or --allow-local-tools); consult_start only
+// with its own --allow-start.
 test(
   'POSIX --allow-local-tools allows the five local tools in Claude Code, once, keeping other settings',
   { skip: !posix },
@@ -756,8 +757,18 @@ test(
     const out = f.install();
     assert.equal(fs.existsSync(path.join(f.dir, '.claude', 'settings.json')), false);
     assert.match(out, /rerun with --allow-local-tools/);
+    assert.match(out, /rerun with --allow-start/);
   },
 );
+
+test('POSIX --allow-start alone allows consult_start in Claude Code and leaves the local tools asking', { skip: !posix }, (t) => {
+  const f = fixture(t);
+  const out = f.install('--allow-start');
+  const allow = JSON.parse(fs.readFileSync(path.join(f.dir, '.claude', 'settings.json'), 'utf8')).permissions.allow;
+  assert.deepEqual(allow, ['mcp__plugin_severally_severally__consult_start']);
+  assert.match(out, /rerun with --allow-local-tools/);
+  assert.doesNotMatch(out, /rerun with --allow-start/);
+});
 
 test('POSIX an opencode without --global is registered by a second add without it', { skip: !posix }, (t) => {
   const f = fixture(t);

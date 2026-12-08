@@ -40,7 +40,7 @@ For example: "Use TTL <= 20 seconds under these assumptions. Codex (gpt-6.1-sol,
 I checked 40 + 29 = 69 seconds and rejected TTL30; refreshing when elapsed >= 20 seconds remains untested."
 The model, point IDs and check results depend on the run.
 Ask "Stop the current consultation" to request termination, or "Check the answers that have arrived first"
-while others run. Windows uses a launch Job; see the [requirements and stop limits](https://github.com/coz-a/severally/blob/v2.17.0/docs/how-it-works.md#records).
+while others run. See the [stop limits](https://github.com/coz-a/severally/blob/v2.17.0/docs/how-it-works.md#records).
 
 The brief, exposed files and anything the consultant reads go to its model; read restrictions have limits.
 See the [English guide](https://github.com/coz-a/severally/blob/v2.17.0/README.md) or

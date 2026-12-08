@@ -4,7 +4,7 @@
     "name": "coz.a",
     "url": "https://github.com/coz-a"
   },
-  "description": "severally: ask other coding agents for an independent opinion from inside Claude Code.",
+  "description": "A plugin that lets your AI agent ask other coding agents for independent opinions, returned separately.",
   "plugins": [
     {
       "name": "severally",
