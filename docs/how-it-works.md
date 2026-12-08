@@ -79,11 +79,15 @@ there is no need to repeat the question's premises there. Code questions still n
   same time budget, with the same consultant and model; the earlier failures are listed under `retries`.
 - A consultant whose model has used up its account quota (`usage_limit`) is run again once on its `fallback_model`,
   if the config names one. The answer says that the fallback gave it, and `model` shows the one that answered.
+- An OpenCode answer that ends before it can be read (cut off mid-way while the CLI exits normally) is run again
+  once, inside the same time budget; the cut run is listed under `retries`.
 - A consultant that runs out of time leaves the end of what it had written beside the failure, marked partial:
   something to read, not an answer.
 - A consultation saved to history stays readable after the server restarts, and from any other severally process on the machine.
   One still running elsewhere reads as running; one whose server stopped abruptly (a crash or a kill) before it
   finished comes back as `interrupted`; an ordinary shutdown records its running consultations as cancelled.
+  On macOS and Linux, the next server start also stops the consultant such a server left running, after checking
+  from its start time that the process is still the one it launched.
 - If saving an answer fails, `consult_get` still returns the answer with `history_warning`. Its `stage` distinguishes
   a round write failure from an index failure; `round_saved`, `index_saved` and `recovery_saved` say which copies reached disk.
   Fix the storage permissions or free space, then get the job again to retry saving without calling the consultant.

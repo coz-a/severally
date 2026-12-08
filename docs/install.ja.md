@@ -238,7 +238,7 @@ Codex、Antigravity、OpenCode からも使うなら、クローンしてイン�
 
 `consult_start` 以外の 5 つのツールは手元で完結します。`consult_get`（相談が動いている間、繰り返し呼ぶ）、`consult_list`、
 `consult_cancel`、`consult_record`、`consult_export` です。`consult_start` は確認を残します。ほかのベンダーに材料を
-送るのはこの呼び出しなので、インストーラは、あなたが求めたときだけ足します（[後述](#相談の開始の確認も省く)）。
+送るのはこの呼び出しなので、インストーラはあなたが求めたときだけ足します（[後述](#相談の開始の確認も省く)）。
 
 - **Claude Code**: Skill が、呼ばれたターンの間はこの 5 つを許可します（`allowed-tools`）。そのため相談のポーリングで
   毎回は確認が出ません。代わりに Skill 自体の承認を 1 度求められます。後のターン（判定の記録や追加質問）でも省くために、
@@ -284,7 +284,7 @@ Codex、Antigravity、OpenCode からも使うなら、クローンしてイン�
 - 許可リストに `mcp__plugin_severally_severally__consult_start`（`--manual` では `mcp__severally__consult_start`）を
   自分で足す。
 
-Codex では、上のツールと同じ書き方で `config.toml` に `[mcp_servers.severally.tools.consult_start]` の表を書きます
+Codex では上のツールと同じ書き方で `config.toml` に `[mcp_servers.severally.tools.consult_start]` の表を書きます
 （`--manual` で登録した場合。プラグイン方式では確かめていません）。
 
 そうすると、どの相談でも次のものが、あなたに訊かずに各相談相手のモデルへ送られます。ブリーフ、渡したファイル、

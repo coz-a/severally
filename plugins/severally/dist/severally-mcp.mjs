@@ -614,7 +614,7 @@ var require_cross_spawn = __commonJS({
       enoent.hookChildProcess(spawned, parsed);
       return spawned;
     }
-    function spawnSync2(command, args, options) {
+    function spawnSync3(command, args, options) {
       const parsed = parse3(command, args, options);
       const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
@@ -622,7 +622,7 @@ var require_cross_spawn = __commonJS({
     }
     module.exports = spawn2;
     module.exports.spawn = spawn2;
-    module.exports.sync = spawnSync2;
+    module.exports.sync = spawnSync3;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
   }
@@ -38428,6 +38428,7 @@ var init_failures = __esm({
 
 // src/run.mjs
 import path6 from "node:path";
+import { spawnSync as spawnSync2 } from "node:child_process";
 function childEnv(target, extra = {}, operator = {}) {
   const { dropPrefixes, dropExact } = dropRules(target);
   const keep = providerEnvNames(target);
@@ -38474,6 +38475,22 @@ function operatorEnvProblem(target, env, sandboxKeys = []) {
     }
   }
   return null;
+}
+function processStamp(pid) {
+  if (process.platform === "win32") return null;
+  const ps = spawnSync2("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return ps.status === 0 ? ps.stdout.trim() || null : null;
+}
+function stopOrphan({ pgid, stamp }) {
+  if (processStamp(pgid) !== stamp) return;
+  const send = (signal) => {
+    try {
+      process.kill(-pgid, signal);
+    } catch {
+    }
+  };
+  send("SIGTERM");
+  setTimeout(() => send("SIGKILL"), POLICY.killGraceMs).unref();
 }
 function runChild({
   command,
@@ -40855,9 +40872,9 @@ async function settled(promise2, ms, signal) {
     if (stop) signal?.removeEventListener("abort", stop);
   }
 }
-function parses(text2) {
+function parses(text2, mode = null) {
   try {
-    normalizeResult(text2);
+    normalizeResult(text2, { mode });
     return true;
   } catch (err) {
     if (err instanceof OutputError) return false;
@@ -41347,7 +41364,10 @@ var init_jobs = __esm({
           delivered_advice: false
         };
         const warning = this.#saveHistory(round);
-        if (state === "dead") cleanupJobDir(jobId);
+        if (state === "dead") {
+          if (owner?.consultant) stopOrphan(owner.consultant);
+          cleanupJobDir(jobId);
+        }
         return warning ? { ...round, history_warning: warning } : round;
       }
       /** Close out the consultations whose process died, and remove their job directories. */
@@ -42286,6 +42306,12 @@ var init_jobs = __esm({
               }
             });
             job._handle = handle;
+            const pgid = handle.child.pid;
+            const stamp = pgid && job._owner ? processStamp(pgid) : null;
+            if (pgid && stamp && job._owner) {
+              job._owner = { ...job._owner, consultant: { pgid, stamp } };
+              this.#mark(job);
+            }
             const observe = () => {
               const now = (/* @__PURE__ */ new Date()).toISOString();
               job._progress = {
@@ -42316,6 +42342,7 @@ var init_jobs = __esm({
           let autoRetries = 0;
           let fallenBack = false;
           let sandboxFellBack = false;
+          let outputRetried = false;
           for (; ; ) {
             job.tool_calls = adapter.toolCalls?.(run) ?? null;
             job.tool_inputs = adapter.toolInputs ? summarizeToolInputs(adapter.toolInputs(run), req._exposedFiles) : null;
@@ -42365,6 +42392,17 @@ var init_jobs = __esm({
                 run = await attempt(remaining2);
                 continue;
               }
+            }
+            if (interpreted.ok && cli === "opencode" && !outputRetried && budgetMs - (Date.now() - t0) >= MIN_RETRY_MS && ![interpreted.text, ...interpreted.earlierTextParts ?? []].some((t2) => t2 && parses(t2, req.mode))) {
+              outputRetried = true;
+              job.retries.push({
+                failure_kind: "invalid_output",
+                reason: "the answer ended before it could be read; re-run once",
+                at: (/* @__PURE__ */ new Date()).toISOString(),
+                usage: adapter.usageRecord(interpreted.usageRaw)
+              });
+              run = await attempt(budgetMs - (Date.now() - t0));
+              continue;
             }
             if (interpreted.ok) break;
             if (run.stalled && !interpreted.usageRaw) {

@@ -22,7 +22,7 @@ import { resultSchema } from './result-schema.mjs';
 import { normalizeResult, OutputError } from './parse-result.mjs';
 import { redact, REDACTION_CAVEAT } from './redact.mjs';
 import { isRetriable, AUTO_RETRY_KINDS } from './failures.mjs';
-import { childEnv, operatorEnvProblem, runChild } from './run.mjs';
+import { childEnv, operatorEnvProblem, processStamp, runChild, stopOrphan } from './run.mjs';
 import * as store from './store.mjs';
 import { ExposeError, materializeExposedPaths, exposeDiff, planInheritance, reexposeChange } from './expose-paths.mjs';
 import * as codex from './adapters/codex.mjs';
@@ -286,7 +286,11 @@ export class JobManager {
     // An overdue owner may still be running its consultant: leave its working
     // directory to it. ponytail: if the pid was reused instead, that
     // directory stays behind until removed by hand.
-    if (state === 'dead') store.cleanupJobDir(jobId);
+    if (state === 'dead') {
+      // The dead owner's consultant is in its own process group: nothing else stops it.
+      if (owner?.consultant) stopOrphan(owner.consultant);
+      store.cleanupJobDir(jobId);
+    }
     return warning ? { ...round, history_warning: warning } : round;
   }
 
@@ -1468,6 +1472,12 @@ export class JobManager {
           },
         });
         job._handle = handle;
+        const pgid = handle.child.pid;
+        const stamp = pgid && job._owner ? processStamp(pgid) : null;
+        if (pgid && stamp && job._owner) {
+          job._owner = { ...job._owner, consultant: { pgid, stamp } };
+          this.#mark(job);
+        }
         const observe = () => {
           const now = new Date().toISOString();
           job._progress = {
@@ -1507,6 +1517,7 @@ export class JobManager {
       let autoRetries = 0;
       let fallenBack = false;
       let sandboxFellBack = false;
+      let outputRetried = false;
       for (;;) {
         // Read off the consultant's own event stream, last attempt only; null
         // where the CLI does not stream its tool calls (Claude Code).
@@ -1571,6 +1582,26 @@ export class JobManager {
             run = await attempt(remaining);
             continue;
           }
+        }
+        // OpenCode's stream can end mid-answer with exit 0: an answer cut
+        // mid-string, or only the first step's preamble. Run once more before
+        // reporting invalid_output.
+        if (
+          interpreted.ok &&
+          cli === 'opencode' &&
+          !outputRetried &&
+          budgetMs - (Date.now() - t0) >= MIN_RETRY_MS &&
+          ![interpreted.text, ...(interpreted.earlierTextParts ?? [])].some((t) => t && parses(t, req.mode))
+        ) {
+          outputRetried = true;
+          job.retries.push({
+            failure_kind: 'invalid_output',
+            reason: 'the answer ended before it could be read; re-run once',
+            at: new Date().toISOString(),
+            usage: adapter.usageRecord(interpreted.usageRaw),
+          });
+          run = await attempt(budgetMs - (Date.now() - t0));
+          continue;
         }
         if (interpreted.ok) break;
         // No envelope at all: what stderr holds is the dump from stopping it,
@@ -2464,10 +2495,13 @@ async function settled(promise, ms, signal) {
   }
 }
 
-/** @param {string | Record<string, unknown>} text */
-function parses(text) {
+/**
+ * @param {string | Record<string, unknown>} text
+ * @param {string | null} [mode]
+ */
+function parses(text, mode = null) {
   try {
-    normalizeResult(text);
+    normalizeResult(text, { mode });
     return true;
   } catch (err) {
     if (err instanceof OutputError) return false;
