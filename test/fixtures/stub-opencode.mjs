@@ -113,6 +113,20 @@ async function run() {
     stepFinish();
     process.exit(0);
   }
+  if (behavior === 'cut_then_ok') {
+    // The stream ends mid-answer with exit 0 and no step_finish (seen live:
+    // JSON cut mid-string). The marker in the job's HOME, which outlives one
+    // attempt, makes only the first run do so.
+    const marker = path.join(process.env.HOME, '.stub-cut-once');
+    if (!fs.existsSync(marker)) {
+      fs.writeFileSync(marker, '');
+      emit('text', { part: { type: 'text', text: JSON.stringify(answer()).slice(0, 40), time: { start: 1, end: 2 } } });
+      process.exit(0);
+    }
+    emit('text', { part: { type: 'text', text: JSON.stringify(answer()), time: { start: 1, end: 2 } } });
+    stepFinish();
+    process.exit(0);
+  }
   if (behavior === 'retry_then_answer') {
     // A session.error the CLI recovered from: the error is recorded with the
     // answer, but the answer stands.

@@ -156,6 +156,34 @@ The answer that comes back is **no longer an independent opinion**: the consulta
 it as "answered after seeing the other's point", apart from the independent answers, and do not count it as a
 second vote either way.
 
+When the split concerns every member, one follow-up to the group puts both sides to all of them at once. Each
+continues from its own earlier answer, and the first answers stay as they were:
+
+```
+consult_start({ request: {
+  followup_to: "<group_id>",
+  question: "codex f2 says the retry cap holds because cancellation clears the timer; antigravity f1 says a cancelled request is retried once more. Under which conditions does each hold? Cite the code path."
+} })
+```
+
+### Masked values
+
+`quality.redaction` marks replacements in files, brief and result; null means unknown. Identical markers do not
+establish equality of original values. Compare field presence/removal, types and structure, and reproduce a
+safe local example. Never recover secrets or treat two masked values as equal.
+For a runnable synthetic example, keep field and sample in separate variables, construct it with
+`Object.fromEntries([[field, sample]])` and inspect boolean predicates; literal credential assignments can
+become invalid after masking. Do not print original field values.
+
+## When capacity is busy
+
+Read `details.retryable`. If false, waiting cannot admit this request. If true, wait on a listed
+holder's `job_id` with `consult_get`, then resend the identical request at most **two** times within
+**60 seconds** total. These are shared jobs: do not cancel unrelated work. A missing holder may have
+finished or not published its marker; respect `retry_after_ms` before rechecking. A job/group receipt
+means start succeeded: never replay it. Stop when the retry budget is used; report the busy state.
+Do not change limits, home, targets or models to bypass the operator's cap.
+
 ## When it fails
 
 `failure.kind` is one of `timeout`, `auth`, `usage_limit`, `rate_limited`, `model_unavailable`,

@@ -17,13 +17,16 @@ export const FAILURE_KINDS = [
 
 // Order matters: a used-up quota stays usage_limit even when the message also
 // says 429 or names an auth problem; auth errors then beat transient limits.
-// A message that fits neither -- Gemini's bare RESOURCE_EXHAUSTED is one --
-// falls through to cli_error. Each rule also takes the HTTP statuses listed
-// with it.
+// A per-minute limit is rate_limited first, though Gemini words it like a
+// used-up quota ("You exceeded your current quota ... per_minute ... Please
+// retry in 6s"). Gemini's bare RESOURCE_EXHAUSTED is rate_limited too: Gemini
+// uses it for short-lived limits. Each rule also takes the HTTP statuses
+// listed with it.
 /** @type {Array<[RegExp, string, string[]]>} */
 const RULES = [
+  [/per.?minute|\bretry in \d+(\.\d+)?\s*s\b/i, 'rate_limited', []],
   [
-    /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|reached your .* limit|insufficient_quota|credit balance)\b/i,
+    /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|more credits|reached your .* limit|hit your (weekly |daily |monthly |\d+-hour )?limit|(weekly|daily|monthly|\d+-hour) limit reached|exceeded your (current )?quota|insufficient_quota|credit balance)\b/i,
     'usage_limit',
     [],
   ],
@@ -33,7 +36,7 @@ const RULES = [
     ['401', '403'],
   ],
   [
-    /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable)\b/i,
+    /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable|resource_exhausted)\b/i,
     'rate_limited',
     ['429', '502', '503', '529'],
   ],

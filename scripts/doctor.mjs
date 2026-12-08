@@ -17,8 +17,8 @@
 // instead of passing. The canary words are plain words, not KEY=value, so the
 // credential masking applied to every answer cannot hide a leak. The fourth,
 // starting a sub-agent, is read off the tool calls the CLI's own event stream
-// recorded (job.tool_calls), not off the answer; Claude Code does not stream
-// its tool calls, so for it the row says which tools it was offered instead.
+// recorded (job.tool_calls), not off the answer; a CLI that streams none gets
+// a row that says which tools it was offered instead.
 // The command row only shows that a command which writes left no file: Codex
 // runs read-only commands by design.
 

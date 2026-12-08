@@ -4,6 +4,7 @@ import { summarizeToolInputs, MAX_ENTRIES, MAX_CHARS } from '../src/tool-inputs.
 import * as codex from '../src/adapters/codex.mjs';
 import * as agy from '../src/adapters/antigravity.mjs';
 import * as opencode from '../src/adapters/opencode.mjs';
+import * as claude from '../src/adapters/claude-code.mjs';
 
 const lines = (...o) => o.map((x) => JSON.stringify(x)).join('\n');
 
@@ -71,4 +72,21 @@ test('a summary masks a secret before it cuts, caps the list, and counts the han
   assert.ok(s.entries.every((e) => e.length <= MAX_CHARS + 1));
   assert.equal(s.exposed_files, 3);
   assert.equal(s.exposed_mentioned, 2, 'a name in the inputs beyond the shown entries still counts');
+});
+
+test('Claude Code: the path and pattern fields of its calls survive compactLine, the answer call is left out', () => {
+  const msg = (type, content) => JSON.stringify({ type, message: { role: type, content } });
+  const raw = [
+    msg('assistant', [
+      { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/w/workspace/0-a.mjs' } },
+      { type: 'tool_use', id: 't2', name: 'Grep', input: { pattern: 'retry', path: '/w/workspace', glob: '*.mjs' } },
+    ]),
+    msg('user', [{ type: 'tool_result', tool_use_id: 't1', content: 'FILE BODY '.repeat(500) }]),
+    msg('assistant', [{ type: 'tool_use', id: 't3', name: 'StructuredOutput', input: { summary: 'x' } }]),
+  ];
+  const stdout = raw.map((l) => claude.compactLine(l)).join('\n');
+  assert.ok(!stdout.includes('FILE BODY'), 'tool results are not kept');
+  assert.deepEqual(claude.toolInputs({ stdout }), ['/w/workspace/0-a.mjs', 'retry', '/w/workspace']);
+  assert.deepEqual(claude.toolCalls({ stdout }), { Read: 1, Grep: 1 });
+  assert.deepEqual(claude.FILE_READ_TOOLS, ['Read', 'Grep']);
 });

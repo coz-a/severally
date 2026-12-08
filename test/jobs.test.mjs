@@ -938,6 +938,26 @@ test('opencode: an epilogue after the contract falls back to the earlier part', 
   }
 });
 
+// Seen live: OpenCode exited 0 with its answer cut mid-string and no
+// step_finish. One re-run, then the answer stands; a second cut still fails.
+test('opencode: an answer that ends before it can be read is run once more', async () => {
+  process.env.STUB_BEHAVIOR = 'cut_then_ok';
+  try {
+    const mgr = new JobManager();
+    const view = await finish(mgr, mgr.start(opencodeRequest()).job_id);
+    assert.equal(view.status, 'completed', view.failure?.message?.slice(0, 200));
+    assert.equal(view.retries.length, 1);
+    assert.equal(view.retries[0].failure_kind, 'invalid_output');
+    process.env.STUB_BEHAVIOR = 'invalid';
+    const failed = await finish(mgr, mgr.start(opencodeRequest()).job_id);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.failure.kind, 'invalid_output');
+    assert.equal(failed.retries.length, 1, 'only one re-run');
+  } finally {
+    process.env.STUB_BEHAVIOR = 'ok';
+  }
+});
+
 // Tool results ride inside the event stream; a few large reads used to fill
 // the stdout capture and cut off the final answer (invalid_output).
 test('opencode: large tool results do not crowd the answer out of the capture', async () => {

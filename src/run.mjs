@@ -3,6 +3,7 @@
 
 import { spawnCommand as spawn, spawnManagedCommand } from './platform.mjs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { POLICY } from './policy.mjs';
 
 const DROP_EXACT = new Set(['CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'AI_AGENT', 'ANTHROPIC_LOG', 'NODE_OPTIONS']);
@@ -170,6 +171,43 @@ export function operatorEnvProblem(target, env, sandboxKeys = []) {
     }
   }
   return null;
+}
+
+/**
+ * When process `pid` started, as `ps` prints it, or null if it is gone (or on
+ * Windows). Recorded beside a consultant's pid so a later reader can tell the
+ * same process from a reused pid. ponytail: one-second resolution, and it
+ * changes with TZ; a mismatch only means the orphan is left alone.
+ * @param {number} pid
+ * @returns {string | null}
+ */
+export function processStamp(pid) {
+  if (process.platform === 'win32') return null;
+  const ps = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+  return ps.status === 0 ? ps.stdout.trim() || null : null;
+}
+
+/**
+ * Stop the consultant that a dead severally process left running: SIGTERM to
+ * its process group, SIGKILL after the grace period. Only when its leader is
+ * still the process that was recorded. ponytail: a leader that already exited
+ * leaves its group's remaining members alone (a pid cannot be checked once
+ * its process is gone).
+ * @param {{ pgid: number, stamp: string }} consultant
+ */
+export function stopOrphan({ pgid, stamp }) {
+  if (processStamp(pgid) !== stamp) return;
+  /** @param {NodeJS.Signals} signal */
+  const send = (signal) => {
+    try {
+      process.kill(-pgid, signal);
+    } catch {
+      /* gone */
+    }
+  };
+  send('SIGTERM');
+  // Gone leader (null): its group may linger. Another stamp: the pid is someone else's now.
+  setTimeout(() => [stamp, null].includes(processStamp(pgid)) && send('SIGKILL'), POLICY.killGraceMs).unref();
 }
 
 export class ProcHandle {
@@ -356,7 +394,7 @@ export class ProcHandle {
  * @property {readonly string[]} [FILE_READ_TOOLS] the names toolCalls reports for reading a file
  * @property {readonly string[]} [ALLOWED_TOOLS] the only tools the consultant may call; any other is refused
  * @property {() => Promise<void>} [prepare]
- * @property {(args: { workdir: string, network?: 'on' | 'off' | undefined }) => Sandbox} [prepareSandbox]
+ * @property {(args: { workdir: string, network?: 'on' | 'off' | undefined, models?: Array<string | null | undefined> }) => Sandbox} [prepareSandbox]
  * @property {(args: { run: ChildResult, sandbox: Sandbox }) => string} [diagnostics]
  * @property {(args: { interpreted: Interpreted, sandbox: Sandbox, model: string }) => boolean} [recoverAuthFailure]
  * @property {(line: string) => string} [compactLine]

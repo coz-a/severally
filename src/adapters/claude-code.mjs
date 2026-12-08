@@ -237,6 +237,26 @@ export function compactLine(line) {
 }
 
 /**
+ * The content blocks of the stream's messages that carry a tool call or result.
+ * @param {string | undefined} stdout
+ * @returns {Array<Record<string, any>>}
+ */
+function toolBlocks(stdout) {
+  return (stdout || '').split('\n').flatMap((line) => {
+    if (!line.startsWith('{') || !line.includes('"tool_')) return [];
+    try {
+      const content = JSON.parse(line)?.message?.content;
+      return Array.isArray(content) ? content : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The tools that read a file's contents (Glob only lists names); a consultation whose calls to them all failed read none of its exposed files. */
+export const FILE_READ_TOOLS = ['Read', 'Grep'];
+
+/**
  * Tool calls seen in the stream, counted by name; `:error` for a call whose
  * result came back as an error. StructuredOutput is the answer, not a tool.
  * @param {{ stdout?: string }} run
@@ -245,21 +265,30 @@ export function compactLine(line) {
 export function toolCalls({ stdout }) {
   /** @type {Map<unknown, string>} */
   const seen = new Map();
-  for (const line of (stdout || '').split('\n')) {
-    if (!line.startsWith('{') || !line.includes('"tool_')) continue;
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
-      if (c?.type === 'tool_use' && c.name !== 'StructuredOutput') seen.set(c.id ?? seen.size, c.name);
-      else if (c?.type === 'tool_result' && c.is_error && seen.has(c.tool_use_id))
-        seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
-    }
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type === 'tool_use' && c.name !== 'StructuredOutput') seen.set(c.id ?? seen.size, c.name);
+    else if (c?.type === 'tool_result' && c.is_error && seen.has(c.tool_use_id))
+      seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
   }
   return [...seen.values()].reduce((/** @type {Record<string, number>} */ o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
+}
+
+/**
+ * The paths and patterns its tool calls were given, one set per call id.
+ * @param {{ stdout?: string }} run
+ * @returns {string[]}
+ */
+export function toolInputs({ stdout }) {
+  /** @type {Map<unknown, string[]>} */
+  const seen = new Map();
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type !== 'tool_use' || c.name === 'StructuredOutput' || !c.input || typeof c.input !== 'object') continue;
+    seen.set(
+      c.id ?? seen.size,
+      Object.entries(c.input).flatMap(([k, v]) => (/path|pattern/i.test(k) && typeof v === 'string' ? [v] : [])),
+    );
+  }
+  return [...seen.values()].flat();
 }
 
 /**

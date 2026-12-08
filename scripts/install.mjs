@@ -31,7 +31,7 @@
 // folder is not on PATH), plugin mode registers Codex directly instead, so the
 // install still finishes.
 //
-//   node scripts/install.mjs [--dry-run] [--manual] [--skip-global] [--force] [--allow-local-tools]
+//   node scripts/install.mjs [--dry-run] [--manual] [--skip-global] [--force] [--allow-local-tools] [--allow-start]
 
 import { copyTree, execCommandSync, findCommand } from '../src/platform.mjs';
 import fs from 'node:fs';
@@ -49,7 +49,7 @@ if (Number(process.versions.node.split('.')[0]) < 22) {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PLUGIN = path.join(root, 'plugins', 'severally');
-const FLAGS = ['--dry-run', '--manual', '--skip-global', '--force', '--allow-local-tools'];
+const FLAGS = ['--dry-run', '--manual', '--skip-global', '--force', '--allow-local-tools', '--allow-start'];
 const argv = new Set(process.argv.slice(2));
 // A word the installer does not know is refused before anything changes: a
 // shell that passes a pasted "# add --dry-run ..." comment on as arguments
@@ -815,10 +815,11 @@ if (mode === 'plugin') {
 // ---------------------------------------------------------------- local tools
 // Five of the six tools stay on this machine; Claude Code asks before each
 // call unless they are allowed, so a first consultation can stop on prompt
-// after prompt. Offered here, never assumed: consult_start, which sends the
-// brief out, keeps asking.
+// after prompt. Offered here, never assumed. consult_start sends the brief
+// out, so it is a separate question whose default is no: its prompt is the
+// check before material leaves the machine.
 const LOCAL_TOOLS = ['consult_get', 'consult_list', 'consult_cancel', 'consult_record', 'consult_export'];
-async function allowLocalTools() {
+async function allowClaudeTools() {
   if (!which('claude')) return;
   const prefix = mode === 'plugin' || claudeMarketplace ? 'mcp__plugin_severally_severally__' : 'mcp__severally__';
   const settingsFile = path.join(home, '.claude', 'settings.json');
@@ -835,34 +836,54 @@ async function allowLocalTools() {
     }
   }
   const allow = settings.permissions?.allow ?? [];
-  const missing = LOCAL_TOOLS.map((t) => prefix + t).filter((t) => !allow.includes(t));
-  if (!missing.length) return;
+  const missingLocal = LOCAL_TOOLS.map((t) => prefix + t).filter((t) => !allow.includes(t));
+  const missingStart = [`${prefix}consult_start`].filter((t) => !allow.includes(t));
+  if (!missingLocal.length && !missingStart.length) return;
   step('Claude Code tool permissions');
-  let yes = argv.has('--allow-local-tools');
-  if (!yes && process.stdin.isTTY && process.stdout.isTTY && !dryRun) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question(
+  const rl =
+    process.stdin.isTTY && process.stdout.isTTY && !dryRun
+      ? readline.createInterface({ input: process.stdin, output: process.stdout })
+      : null;
+  /** @param {string} flag @param {string} question @param {boolean} byDefault */
+  const ask = async (flag, question, byDefault) => {
+    if (argv.has(flag)) return true;
+    if (!rl) return false;
+    const answer = await rl.question(question);
+    return byDefault ? !/^\s*n/i.test(answer) : /^\s*y/i.test(answer);
+  };
+  const local =
+    missingLocal.length > 0 &&
+    (await ask(
+      '--allow-local-tools',
       `   Let Claude Code run ${LOCAL_TOOLS.join(', ')} without asking each time?\n` +
-        '   They send nothing off this machine; consult_start, which does, still asks. [Y/n] ',
-    );
-    rl.close();
-    yes = !/^\s*n/i.test(answer);
-  }
-  if (!yes) {
-    log(`   not changed; rerun with --allow-local-tools to allow them in ${settingsFile}`);
-    return;
-  }
+        '   They send nothing off this machine. [Y/n] ',
+      true,
+    ));
+  const start =
+    missingStart.length > 0 &&
+    (await ask(
+      '--allow-start',
+      '   Also let it start consultations (consult_start) without asking each time?\n' +
+        "   The brief and the files it exposes then go to other vendors' models without your approval. [y/N] ",
+      false,
+    ));
+  rl?.close();
+  if (missingLocal.length && !local) log(`   not changed; rerun with --allow-local-tools to allow them in ${settingsFile}`);
+  if (missingStart.length && !start)
+    log('   consult_start asks before each consultation; rerun with --allow-start to drop that prompt');
+  const add = [...(local ? missingLocal : []), ...(start ? missingStart : [])];
+  if (!add.length) return;
   if (dryRun) {
-    log(`   [dry-run] add ${missing.join(', ')} to permissions.allow in ${settingsFile}`);
+    log(`   [dry-run] add ${add.join(', ')} to permissions.allow in ${settingsFile}`);
     return;
   }
   backup(settingsFile);
-  settings.permissions = { ...settings.permissions, allow: [...allow, ...missing] };
+  settings.permissions = { ...settings.permissions, allow: [...allow, ...add] };
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   fs.writeFileSync(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
-  log(`   allowed in ${settingsFile}: ${missing.join(', ')}`);
+  log(`   allowed in ${settingsFile}: ${add.join(', ')}`);
 }
-await allowLocalTools();
+await allowClaudeTools();
 
 // ---------------------------------------------------------------- summary
 step('Done');

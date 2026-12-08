@@ -59,29 +59,22 @@ const HOSTS = [
 ];
 
 // Asking for *everyone* names no peer, so these phrases cannot be generated
-// per peer like the ones below. Each host resolves them to its own two peers.
+// per peer like the ones below. Each host resolves them to all its consultants.
 const EVERYONE_TRIGGERS = [
   '"みんなで相談して"',
   '"みんなに聞いて"',
   '"全員に聞いて"',
-  '"両方に相談して"',
   '"ask everyone"',
-  '"ask both"',
   '"みんなに調べてもらって"',
   '"have everyone research this"',
 ];
 
-// All four everyday-alias shapes for one peer: "ask X", "get X to review
-// this", the natural Japanese "XにVERBして" form, and "Xにレビューしてもらって".
+// One English and one Japanese alias per peer ("ask X", "XにVERBして"). The
+// host's model reads the description, so more examples add length, not reach.
 /** @param {{ en: string, jp: string, jpVerb: string }} p */
 function triggersFor(p) {
   const names = p.en === 'DeepSeek' ? [p, { en: 'GLM', jp: 'GLM', jpVerb: p.jpVerb }] : [p];
-  return names.flatMap((name) => [
-    `"ask ${name.en}"`,
-    `"get ${name.en} to review this"`,
-    `"${name.jp}${name.jpVerb}"`,
-    `"${name.jp}にレビューしてもらって"`,
-  ]);
+  return names.flatMap((name) => [`"ask ${name.en}"`, `"${name.jp}${name.jpVerb}"`]);
 }
 
 // Claude Code only: the tools that send nothing out run without a permission
@@ -143,7 +136,13 @@ function renderTemplate(file, host) {
     codexCaveat;
   const text = tmpl
     .replaceAll('{{EXECUTION_CAVEAT}}', executionCaveat)
-    .replaceAll('{{DESCRIPTION_PEERS}}', peers.map(([, p]) => p.short).join(' or '))
+    .replaceAll(
+      '{{DESCRIPTION_PEERS}}',
+      `${peers
+        .map(([, p]) => p.short)
+        .join(', ')
+        .replace(/, (?=[^,]*$)/, ' or ')}, or a fresh ${PEERS[host.self]?.short} session`,
+    )
     .replaceAll('{{TRIGGERS}}', [...peers.flatMap(([, p]) => triggersFor(p)), ...EVERYONE_TRIGGERS].join(', '))
     .replaceAll('{{PEER_TABLE}}', table)
     .replaceAll('{{DEFAULT_TARGET}}', first[0])

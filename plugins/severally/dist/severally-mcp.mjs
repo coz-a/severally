@@ -614,7 +614,7 @@ var require_cross_spawn = __commonJS({
       enoent.hookChildProcess(spawned, parsed);
       return spawned;
     }
-    function spawnSync2(command, args, options) {
+    function spawnSync3(command, args, options) {
       const parsed = parse3(command, args, options);
       const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
@@ -622,7 +622,7 @@ var require_cross_spawn = __commonJS({
     }
     module.exports = spawn2;
     module.exports.spawn = spawn2;
-    module.exports.sync = spawnSync2;
+    module.exports.sync = spawnSync3;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
   }
@@ -38133,7 +38133,8 @@ var init_brief = __esm({
       "keep the relationships between findings, conditions and checks clear.",
       "Give concrete grounds for each finding, including the relevant evidence or specific example, and retain",
       "the unknowns, decision changers and disagreements that affect the advice. Aim for 3\u20135 findings and brief",
-      "field values as a soft target, not a cap: do not omit material disagreement, unknowns or evidence to meet it."
+      "field values as a soft target, not a cap: do not omit material disagreement, unknowns or evidence to meet it.",
+      "When the success criteria ask for more findings than that, the success criteria win."
     ];
     EFFORT_RESEARCH = [
       "This session is time-boxed, and the box is sized for an investigation. Use it: a research answer normally",
@@ -38399,8 +38400,9 @@ var init_failures = __esm({
   "src/failures.mjs"() {
     "use strict";
     RULES = [
+      [/per.?minute|\bretry in \d+(\.\d+)?\s*s\b/i, "rate_limited", []],
       [
-        /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|reached your .* limit|insufficient_quota|credit balance)\b/i,
+        /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|more credits|reached your .* limit|hit your (weekly |daily |monthly |\d+-hour )?limit|(weekly|daily|monthly|\d+-hour) limit reached|exceeded your (current )?quota|insufficient_quota|credit balance)\b/i,
         "usage_limit",
         []
       ],
@@ -38410,7 +38412,7 @@ var init_failures = __esm({
         ["401", "403"]
       ],
       [
-        /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable)\b/i,
+        /\b(rate.?limit(ed)?|too many requests|overloaded|service unavailable|temporarily unavailable|resource_exhausted)\b/i,
         "rate_limited",
         ["429", "502", "503", "529"]
       ],
@@ -38427,6 +38429,7 @@ var init_failures = __esm({
 
 // src/run.mjs
 import path6 from "node:path";
+import { spawnSync as spawnSync2 } from "node:child_process";
 function childEnv(target, extra = {}, operator = {}) {
   const { dropPrefixes, dropExact } = dropRules(target);
   const keep = providerEnvNames(target);
@@ -38473,6 +38476,22 @@ function operatorEnvProblem(target, env, sandboxKeys = []) {
     }
   }
   return null;
+}
+function processStamp(pid) {
+  if (process.platform === "win32") return null;
+  const ps = spawnSync2("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  return ps.status === 0 ? ps.stdout.trim() || null : null;
+}
+function stopOrphan({ pgid, stamp }) {
+  if (processStamp(pgid) !== stamp) return;
+  const send = (signal) => {
+    try {
+      process.kill(-pgid, signal);
+    } catch {
+    }
+  };
+  send("SIGTERM");
+  setTimeout(() => [stamp, null].includes(processStamp(pgid)) && send("SIGKILL"), POLICY.killGraceMs).unref();
 }
 function runChild({
   command,
@@ -39494,6 +39513,7 @@ var init_codex = __esm({
 // src/adapters/claude-code.mjs
 var claude_code_exports = {};
 __export(claude_code_exports, {
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS2,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS2,
   RESERVED_FLAGS: () => RESERVED_FLAGS2,
   boundary: () => boundary2,
@@ -39503,6 +39523,7 @@ __export(claude_code_exports, {
   posixAbsolute: () => posixAbsolute,
   protectedReadRules: () => protectedReadRules,
   toolCalls: () => toolCalls2,
+  toolInputs: () => toolInputs2,
   usageRecord: () => usageRecord2
 });
 import os2 from "node:os";
@@ -39603,23 +39624,36 @@ function compactLine(line) {
   delete e.message.usage;
   return JSON.stringify(e);
 }
+function toolBlocks(stdout) {
+  return (stdout || "").split("\n").flatMap((line) => {
+    if (!line.startsWith("{") || !line.includes('"tool_')) return [];
+    try {
+      const content = JSON.parse(line)?.message?.content;
+      return Array.isArray(content) ? content : [];
+    } catch {
+      return [];
+    }
+  });
+}
 function toolCalls2({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
-  for (const line of (stdout || "").split("\n")) {
-    if (!line.startsWith("{") || !line.includes('"tool_')) continue;
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
-      if (c?.type === "tool_use" && c.name !== "StructuredOutput") seen.set(c.id ?? seen.size, c.name);
-      else if (c?.type === "tool_result" && c.is_error && seen.has(c.tool_use_id))
-        seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
-    }
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type === "tool_use" && c.name !== "StructuredOutput") seen.set(c.id ?? seen.size, c.name);
+    else if (c?.type === "tool_result" && c.is_error && seen.has(c.tool_use_id))
+      seen.set(c.tool_use_id, `${seen.get(c.tool_use_id)}:error`);
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
+}
+function toolInputs2({ stdout }) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const c of toolBlocks(stdout)) {
+    if (c?.type !== "tool_use" || c.name === "StructuredOutput" || !c.input || typeof c.input !== "object") continue;
+    seen.set(
+      c.id ?? seen.size,
+      Object.entries(c.input).flatMap(([k, v]) => /path|pattern/i.test(k) && typeof v === "string" ? [v] : [])
+    );
+  }
+  return [...seen.values()].flat();
 }
 function interpret2({ stdout, stderr, code }) {
   const payload = lastJsonObject(stdout);
@@ -39684,7 +39718,7 @@ function boundary2({ args, hasExposedPaths }) {
     tools: tools.split(",")
   };
 }
-var FORBIDDEN_FLAGS2, RESERVED_FLAGS2, posixAbsolute, STREAM_EVENTS;
+var FORBIDDEN_FLAGS2, RESERVED_FLAGS2, posixAbsolute, STREAM_EVENTS, FILE_READ_TOOLS2;
 var init_claude_code = __esm({
   "src/adapters/claude-code.mjs"() {
     "use strict";
@@ -39731,6 +39765,7 @@ var init_claude_code = __esm({
     ];
     posixAbsolute = (p) => p.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
     STREAM_EVENTS = ["assistant", "user", "system", "rate_limit_event", "stream_event"];
+    FILE_READ_TOOLS2 = ["Read", "Grep"];
   }
 });
 
@@ -39925,7 +39960,7 @@ var init_antigravity_sandbox = __esm({
 var antigravity_exports = {};
 __export(antigravity_exports, {
   ALLOWED_TOOLS: () => ALLOWED_TOOLS,
-  FILE_READ_TOOLS: () => FILE_READ_TOOLS2,
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS3,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS3,
   RESERVED_FLAGS: () => RESERVED_FLAGS3,
   boundary: () => boundary3,
@@ -39937,7 +39972,7 @@ __export(antigravity_exports, {
   settleAfter: () => settleAfter2,
   stopSignal: () => stopSignal,
   toolCalls: () => toolCalls3,
-  toolInputs: () => toolInputs2,
+  toolInputs: () => toolInputs3,
   usageRecord: () => usageRecord3
 });
 import fs7 from "node:fs";
@@ -39996,7 +40031,7 @@ function toolCalls3({ stdout }) {
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
 }
-function toolInputs2({ stdout }) {
+function toolInputs3({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
   for (const e of events(stdout)) {
     const s2 = e.event === "step_update" ? e.step_update : null;
@@ -40098,7 +40133,7 @@ function boundary3({ sandbox }) {
     tools: [...tools]
   };
 }
-var FORBIDDEN_FLAGS3, RESERVED_FLAGS3, FILE_READ_TOOLS2, stopSignal;
+var FORBIDDEN_FLAGS3, RESERVED_FLAGS3, FILE_READ_TOOLS3, stopSignal;
 var init_antigravity = __esm({
   "src/adapters/antigravity.mjs"() {
     "use strict";
@@ -40126,7 +40161,7 @@ var init_antigravity = __esm({
       "-i"
     ];
     RESERVED_FLAGS3 = ["--print", "-p", "--prompt", "--project", "--remote-control", "--effort"];
-    FILE_READ_TOOLS2 = ["view_file", "read_file"];
+    FILE_READ_TOOLS3 = ["view_file", "read_file"];
     stopSignal = "SIGQUIT";
   }
 });
@@ -40235,7 +40270,7 @@ function readRules(workdir) {
   const deny = [...paths].flatMap((r) => [r, `${r}/**`]).concat(PROTECTED_FILE_NAMES.flatMap((n) => [n, `**/${n}`]));
   return { "*": "allow", ...Object.fromEntries(deny.map((p) => [p, "deny"])) };
 }
-function prepareSandbox2({ workdir, network = "on" }) {
+function prepareSandbox2({ workdir, network = "on", models = [] }) {
   const root = sandboxHome(path12.basename(path12.dirname(workdir)));
   const configDir = path12.join(root, ".config", "opencode");
   const dataDir = path12.join(root, ".local", "share", "opencode");
@@ -40285,7 +40320,7 @@ function prepareSandbox2({ workdir, network = "on" }) {
   const link = path12.join(dataDir, "auth.json");
   let credentials = "missing";
   if (fs9.existsSync(source)) {
-    fs9.copyFileSync(source, link);
+    fs9.writeFileSync(link, authFor(fs9.readFileSync(source, "utf8"), models), { mode: 384 });
     fs9.chmodSync(link, 384);
     credentials = "copy";
   }
@@ -40324,6 +40359,19 @@ function prepareSandbox2({ workdir, network = "on" }) {
     seed: (provider) => seedCredentialFromAuth(sandbox, provider)
   };
   return sandbox;
+}
+function authFor(text2, models) {
+  const named = models.filter((m) => typeof m === "string" && m !== "").map(String);
+  if (!named.length || !named.every((m) => /^[^/]+\//.test(m))) return text2;
+  const providers = new Set(named.map((m) => m.split("/")[0]));
+  try {
+    const all = JSON.parse(text2);
+    if (!all || typeof all !== "object" || Array.isArray(all)) return text2;
+    return `${JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => providers.has(p))), null, 2)}
+`;
+  } catch {
+    return text2;
+  }
 }
 function seedCredentialFromAuth(sandbox, provider) {
   if (!DatabaseSync || typeof provider !== "string" || !provider) return false;
@@ -40419,7 +40467,7 @@ var init_opencode_sandbox = __esm({
 // src/adapters/opencode.mjs
 var opencode_exports = {};
 __export(opencode_exports, {
-  FILE_READ_TOOLS: () => FILE_READ_TOOLS3,
+  FILE_READ_TOOLS: () => FILE_READ_TOOLS4,
   FORBIDDEN_FLAGS: () => FORBIDDEN_FLAGS4,
   RESERVED_FLAGS: () => RESERVED_FLAGS4,
   boundary: () => boundary4,
@@ -40433,7 +40481,7 @@ __export(opencode_exports, {
   recoverAuthFailure: () => recoverAuthFailure,
   resetProbe: () => resetProbe,
   toolCalls: () => toolCalls4,
-  toolInputs: () => toolInputs3,
+  toolInputs: () => toolInputs4,
   usageRecord: () => usageRecord4
 });
 async function prepare() {
@@ -40647,7 +40695,7 @@ function toolCalls4({ stdout }) {
   }
   return [...seen.values()].reduce((o, n) => ({ ...o, [n]: (o[n] ?? 0) + 1 }), {});
 }
-function toolInputs3({ stdout }) {
+function toolInputs4({ stdout }) {
   const seen = /* @__PURE__ */ new Map();
   for (const e of events2(stdout)) {
     if (e.type === "tool_use" && e.part?.tool)
@@ -40699,7 +40747,7 @@ function boundary4({ sandbox }) {
     tools: [...tools]
   };
 }
-var FORBIDDEN_FLAGS4, standaloneSupport, probePromise, RESERVED_FLAGS4, INPUT_KEY, FILE_READ_TOOLS3;
+var FORBIDDEN_FLAGS4, standaloneSupport, probePromise, RESERVED_FLAGS4, INPUT_KEY, FILE_READ_TOOLS4;
 var init_opencode = __esm({
   "src/adapters/opencode.mjs"() {
     "use strict";
@@ -40733,7 +40781,7 @@ var init_opencode = __esm({
     probePromise = null;
     RESERVED_FLAGS4 = ["--model", "--standalone", "--wizard"];
     INPUT_KEY = /path|pattern/i;
-    FILE_READ_TOOLS3 = ["read", "grep"];
+    FILE_READ_TOOLS4 = ["read", "grep"];
   }
 });
 
@@ -40825,9 +40873,9 @@ async function settled(promise2, ms, signal) {
     if (stop) signal?.removeEventListener("abort", stop);
   }
 }
-function parses(text2) {
+function parses(text2, mode = null) {
   try {
-    normalizeResult(text2);
+    normalizeResult(text2, { mode });
     return true;
   } catch (err) {
     if (err instanceof OutputError) return false;
@@ -41317,7 +41365,10 @@ var init_jobs = __esm({
           delivered_advice: false
         };
         const warning = this.#saveHistory(round);
-        if (state === "dead") cleanupJobDir(jobId);
+        if (state === "dead") {
+          if (owner?.consultant) stopOrphan(owner.consultant);
+          cleanupJobDir(jobId);
+        }
         return warning ? { ...round, history_warning: warning } : round;
       }
       /** Close out the consultations whose process died, and remove their job directories. */
@@ -42154,7 +42205,7 @@ var init_jobs = __esm({
           "response-schema.json",
           JSON.stringify(resultSchema(req.mode), null, 2)
         );
-        const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network }) : null;
+        const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network, models: [job.model, consultant.fallbackModel] }) : null;
         try {
           const t = POLICY.clis[cli];
           const envProblem = operatorEnvProblem(cli, t.extraEnv, Object.keys(sandbox?.env ?? {}));
@@ -42256,6 +42307,12 @@ var init_jobs = __esm({
               }
             });
             job._handle = handle;
+            const pgid = handle.child.pid;
+            const stamp = pgid && job._owner ? processStamp(pgid) : null;
+            if (pgid && stamp && job._owner) {
+              job._owner = { ...job._owner, consultant: { pgid, stamp } };
+              this.#mark(job);
+            }
             const observe = () => {
               const now = (/* @__PURE__ */ new Date()).toISOString();
               job._progress = {
@@ -42286,6 +42343,7 @@ var init_jobs = __esm({
           let autoRetries = 0;
           let fallenBack = false;
           let sandboxFellBack = false;
+          let outputRetried = false;
           for (; ; ) {
             job.tool_calls = adapter.toolCalls?.(run) ?? null;
             job.tool_inputs = adapter.toolInputs ? summarizeToolInputs(adapter.toolInputs(run), req._exposedFiles) : null;
@@ -42335,6 +42393,17 @@ var init_jobs = __esm({
                 run = await attempt(remaining2);
                 continue;
               }
+            }
+            if (interpreted.ok && cli === "opencode" && !outputRetried && budgetMs - (Date.now() - t0) >= MIN_RETRY_MS && ![interpreted.text, ...interpreted.earlierTextParts ?? []].some((t2) => t2 && parses(t2, req.mode))) {
+              outputRetried = true;
+              job.retries.push({
+                failure_kind: "invalid_output",
+                reason: "the answer ended before it could be read; re-run once",
+                at: (/* @__PURE__ */ new Date()).toISOString(),
+                usage: adapter.usageRecord(interpreted.usageRaw)
+              });
+              run = await attempt(budgetMs - (Date.now() - t0));
+              continue;
             }
             if (interpreted.ok) break;
             if (run.stalled && !interpreted.usageRaw) {
@@ -43544,7 +43613,7 @@ function createServer(manager = new JobManager()) {
     {
       title: "Record what checking a point showed",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description: "Save checks against point IDs from consult_get: f1 (finding), u1 (unknown), c1 (next check). verdict = confirmed/refuted/not_applicable/unverifiable/unverified; effect = decision impact; note = checked inputs, environment, evidence and limits. Confirmed is not adoption; refuted means the claim did not hold in the recorded check. Partial checks stay unverified with their scope in note. Record only checked points; same ID replaces its entry. Use records: [{ job_id, entries, reflection? }, ...] for one fan-out batch. Invalid jobs/IDs prevent every write; write failures appear per job in results. Saved history survives restart; verdict/effect and bounded new evidence notes go to follow-ups. Legacy notes remain local until recorded again. Optional reflection describes what the answer added over your prediction.",
+      description: "Save checks against point IDs (f1 finding, u1 unknown, c1 next check). effect = decision impact; note = what was checked, how, and its limits. Confirmed is not adoption; refuted = did not hold in that check; a partial check stays unverified with its scope in note. Record only checked points; the same ID replaces its entry. records: [{ job_id, entries, reflection? }] saves a fan-out in one call; an invalid job or ID writes nothing, and write failures are listed per job. Verdicts, effects and notes go to follow-ups.",
       inputSchema: external_exports.object({
         ...recordShape,
         job_id: recordShape.job_id.optional(),
@@ -43671,7 +43740,7 @@ var init_server = __esm({
     init_schema();
     init_jobs();
     init_export();
-    SEVERALLY_VERSION = "2.17.0";
+    SEVERALLY_VERSION = "2.18.0";
     DEFAULT_WAIT_MS = process.env.SEVERALLY_MAX_WAIT_MS ? POLICY.maxWaitMs : Math.min(POLICY.maxWaitMs, 45e3);
     PROGRESS_EVERY_MS = 15e3;
     semver = (v) => String(v).split(".").map(Number);
@@ -43697,23 +43766,21 @@ Available (name: CLI, model):
 ${availableConsultants().map(
       (c) => `          ${c.name}: ${c.cli}, ${c.model}${c.research ? c.researchModel ? ` (research: ${c.researchModel})` : "" : " (not for research)"}`
     ).join("\n") || "          (none -- no consultant CLI is installed)"}
-Pass the user's name/CLI/vendor/model wording; target_ambiguous lists candidates, target_unavailable lists available ones.
-For a user's second-opinion request without a named consultant, use targets: ["all"]; for a named consultant, use target.
-targets: ["all"] asks every available consultant, including your CLI (marked same lineage). Each gets an identical
-brief; one concurrency seat each. Model and limits are operator-owned.
-concurrency_limit starts nothing. Follow details: wait on already-known holders or retry_after_ms;
-at most two retries within 60 seconds, only if retryable. Never inspect/cancel unrelated work or replay a start receipt.
-followup_to: completed job_id or group_id; only question is also needed. Inherits the prior inputs; explicit fields,
-even empty, replace them. Files are recopied in their current state; add expose_paths or set expose_from_parent: false.
-retry_of: failed job_id alone replays saved inputs in a new chain, with current files and a link to the failure.
-Use successful group answers first; retry only failed members after fixing auth/quota causes. No other request fields.
-mode defaults from context: facts = explore, proposal = review, proposal + counterpoints = debate.
-mode: research is by name only: each consultant investigates the question on the web and cites its sources; needs
-network on. Its long report is in that consultant's own answer (consult_get with its job_id), not in a group view.
-For code: expose_diff: { repo, base? } for changes, expose_paths: [absolute paths] for relevant callers, tests and config.
-Files are copied read-only, secrets masked; symlinks/protected paths skipped. Caps: 20 entries, 500 files, 5 MB.
-Inspect files_exposed and the manifest; missing premises stay unknown. Other context: facts, artifacts (logs/test output).
-network: on/off controls web access, not model submission or local reads; boundary states CLI-specific enforcement.
+Pass the user's wording for a consultant; target_ambiguous and target_unavailable list the candidates.
+Second opinion with nobody named: targets: ["all"], every consultant including your CLI (marked same lineage),
+each with the identical brief and one concurrency seat. Models and limits are the operator's.
+concurrency_limit starts nothing: if retryable, wait on a listed holder or retry_after_ms and retry at most twice
+in 60 s. Never cancel unrelated work or replay a start receipt.
+followup_to: a completed job_id or group_id plus question. Earlier inputs carry over (a field you pass, even empty,
+replaces them); files are recopied as they are now (expose_from_parent: false to skip).
+retry_of: a failed job_id alone re-runs its saved inputs; fix auth/quota causes first and keep successful answers.
+mode follows context: facts = explore, proposal = review, proposal + counterpoints = debate. mode: research only
+when named: each consultant investigates on the web and cites sources (needs network on); its report is in its own answer.
+For code: expose_diff: { repo, base? }, expose_paths: [absolute paths] of callers, tests and config. Copies are
+read-only, secrets masked, symlinks/protected paths skipped; caps 20 entries, 500 files, 5 MB. Check files_exposed;
+missing premises stay unknown. Logs and test output go in artifacts, premises in facts.
+network: off removes web access only; the brief and files read still reach each model. With exposed files pass
+network: off unless the question needs the web (research, current documentation).
 caller/caller_model identify you; initiator: user only when asked. Optional prediction: { expected, worry } stays local.`;
     recordShape = {
       job_id: external_exports.string().min(1).describe("the job_id consult_get returned"),

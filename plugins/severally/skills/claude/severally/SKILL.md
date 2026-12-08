@@ -1,6 +1,6 @@
 ---
 name: severally
-description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex or Antigravity or OpenCode through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "get GPT to review this", "gptと相談して", "gptにレビューしてもらって", "ask Gemini", "get Gemini to review this", "Geminiと相談して", "Geminiにレビューしてもらって", "ask DeepSeek", "get DeepSeek to review this", "DeepSeekに聞いて", "DeepSeekにレビューしてもらって", "ask GLM", "get GLM to review this", "GLMに聞いて", "GLMにレビューしてもらって", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "両方に相談して", "ask everyone", "ask both", "みんなに調べてもらって", "have everyone research this", "second opinion", "セカンドオピニオン").
+description: Use when a decision deserves a second, independent mind - an architectural or hard-to-reverse choice, two options that look genuinely close, or an investigation that has stalled - to get an independent opinion, review or structured debate from Codex, Antigravity or OpenCode, or a fresh Claude Code session, through the severally MCP server. Also use when the user asks for it directly, in any wording - the phrases here are examples, not an exact list ("ask GPT", "gptと相談して", "ask Gemini", "Geminiと相談して", "ask DeepSeek", "DeepSeekに聞いて", "ask GLM", "GLMに聞いて", "みんなで相談して", "みんなに聞いて", "全員に聞いて", "ask everyone", "みんなに調べてもらって", "have everyone research this", "second opinion", "セカンドオピニオン").
 allowed-tools: mcp__plugin_severally_severally__consult_get mcp__severally__consult_get mcp__plugin_severally_severally__consult_list mcp__severally__consult_list mcp__plugin_severally_severally__consult_record mcp__severally__consult_record mcp__plugin_severally_severally__consult_export mcp__severally__consult_export mcp__plugin_severally_severally__consult_cancel mcp__severally__consult_cancel
 ---
 
@@ -36,9 +36,14 @@ Use the premises already available in the conversation; do not make the user fil
    }})
    ```
 
+   When you expose files, also pass `network: "off"` unless the question needs the web (research mode, or
+   checking current documentation): a consultant that reads your files and browses could carry what it read
+   out in a URL.
    A self-contained question needs no files. Put extra premises in `context.facts`, test output or logs in
    `context.artifacts`. Leave `mode` out: facts imply explore, a `proposal` implies review, opposing
    `counterpoints` imply debate. Ask for one decision, not a broad investigation that may exhaust the timeout.
+   When the user asks for a sweep ("list the problems"), pass
+   `success_criteria: ["every defect you can ground, most severe first"]` so consultants do not stop at a few.
    When the user wants something looked up on the web with sources, that is the research mode: see `reference.md`.
    Inspect `files_exposed` and, when present, `exposed_material` in the start result: its totals give file count
    and bytes, its entries show the selected paths, and `skipped` gives exclusions and reasons. For a code question, zero files, skipped or
@@ -49,8 +54,8 @@ Use the premises already available in the conversation; do not make the user fil
    on the decision instead of widening to the whole repository or looping consultations.
 
 2. **Collect** with `consult_get({ group_id })` (one consultant: `{ job_id }`). It waits by default; repeat
-   while running. If start instead returns `concurrency_limit`, no consultant has started:
-   follow the bounded recovery below. A group wait returns as each new member finishes: check the available advice while the
+   while running. If start instead returns `concurrency_limit`, no consultant has started: follow "When
+   capacity is busy" in the reference, and never change limits, home, targets or models to get around it. A group wait returns as each new member finishes: check the available advice while the
    others run, then collect again for later disagreements. `progress` reports observed events, not inferred
    reasoning; `consult_cancel({ group_id })` or `{ job_id }` stops the work.
    For a group, `done` means all available members have stopped, not that all succeeded. Check `member_counts`
@@ -62,15 +67,6 @@ Use the premises already available in the conversation; do not make the user fil
 
 Detailed recovery, limits, prediction and reflection are in `reference.md`, in the same directory as this file.
 Read only when needed.
-
-## When capacity is busy
-
-Read `details.retryable`. If false, waiting cannot admit this request. If true, wait on a listed
-holder's `job_id` with `consult_get`, then resend the identical request at most **two** times within
-**60 seconds** total. These are shared jobs: do not cancel unrelated work. A missing holder may have
-finished or not published its marker; respect `retry_after_ms` before rechecking. A job/group receipt
-means start succeeded: never replay it. Stop when the retry budget is used; report the busy state.
-Do not change limits, home, targets or models to bypass the operator's cap.
 
 ## Pick the consultant
 
@@ -99,12 +95,8 @@ Read the grounds already shown. A `quality.caveat` or thin evidence limits what 
 Only when a deciding point's grounds or details are missing or shortened, fetch
 `consult_get({ job_id, ids: ["f2", "u1"] })`; `{ job_id }` gets one member's full answer. Do not mark a point
 confirmed from a clipped summary or treat a filename in a tool input as proof of understanding.
-`quality.redaction` marks replacements in files, brief and result; null means unknown. Identical markers do not
-establish equality of original values. Compare field presence/removal, types and structure, and reproduce a
-safe local example. Never recover secrets or treat two masked values as equal.
-For a runnable synthetic example, keep field and sample in separate variables, construct it with
-`Object.fromEntries([[field, sample]])` and inspect boolean predicates; literal credential assignments can
-become invalid after masking. Do not print original field values.
+`quality.redaction` marks masked secrets; never recover them or treat two masked values as equal. When a
+deciding point turns on a masked value, read "Masked values" in the reference.
 
 ## Before you hand the decision back
 
@@ -139,6 +131,9 @@ If it is not in context, use `consult_list` and the matching chain's `latest_com
 Pass `followup_to` plus the new question; current files and recorded checks are sent again.
 A previous `confirmed` verdict covers the earlier files and check, not the changed code.
 Use `retry_of` alone for a failed member after fixing the cause; keep successful answers.
+Follow up only on a divergence your own check did not settle, or when the user asks. For a split between
+consultants, send one follow-up to the group (`followup_to: group_id`) that sets both point IDs and claims side by
+side and asks under which conditions each holds; report those answers apart from the independent first ones.
 Detailed follow-up examples and changed-requirement checks are in the reference.
 
 Use this for expensive decisions, close options or a stalled investigation, not routine edits.

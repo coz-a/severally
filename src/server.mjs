@@ -11,7 +11,7 @@ import { exportChain, ExportError } from './export.mjs';
 
 /** @typedef {import('@modelcontextprotocol/server').CallToolResult} CallToolResult */
 
-export const SEVERALLY_VERSION = '2.17.0';
+export const SEVERALLY_VERSION = '2.18.0';
 
 // consult_get waits this long when no wait_ms is given: a call that forgot it
 // would otherwise return at once and be repeated. Up to 45 s, under the 60 s
@@ -110,23 +110,21 @@ ${
     )
     .join('\n') || '          (none -- no consultant CLI is installed)'
 }
-Pass the user's name/CLI/vendor/model wording; target_ambiguous lists candidates, target_unavailable lists available ones.
-For a user's second-opinion request without a named consultant, use targets: ["all"]; for a named consultant, use target.
-targets: ["all"] asks every available consultant, including your CLI (marked same lineage). Each gets an identical
-brief; one concurrency seat each. Model and limits are operator-owned.
-concurrency_limit starts nothing. Follow details: wait on already-known holders or retry_after_ms;
-at most two retries within 60 seconds, only if retryable. Never inspect/cancel unrelated work or replay a start receipt.
-followup_to: completed job_id or group_id; only question is also needed. Inherits the prior inputs; explicit fields,
-even empty, replace them. Files are recopied in their current state; add expose_paths or set expose_from_parent: false.
-retry_of: failed job_id alone replays saved inputs in a new chain, with current files and a link to the failure.
-Use successful group answers first; retry only failed members after fixing auth/quota causes. No other request fields.
-mode defaults from context: facts = explore, proposal = review, proposal + counterpoints = debate.
-mode: research is by name only: each consultant investigates the question on the web and cites its sources; needs
-network on. Its long report is in that consultant's own answer (consult_get with its job_id), not in a group view.
-For code: expose_diff: { repo, base? } for changes, expose_paths: [absolute paths] for relevant callers, tests and config.
-Files are copied read-only, secrets masked; symlinks/protected paths skipped. Caps: 20 entries, 500 files, 5 MB.
-Inspect files_exposed and the manifest; missing premises stay unknown. Other context: facts, artifacts (logs/test output).
-network: on/off controls web access, not model submission or local reads; boundary states CLI-specific enforcement.
+Pass the user's wording for a consultant; target_ambiguous and target_unavailable list the candidates.
+Second opinion with nobody named: targets: ["all"], every consultant including your CLI (marked same lineage),
+each with the identical brief and one concurrency seat. Models and limits are the operator's.
+concurrency_limit starts nothing: if retryable, wait on a listed holder or retry_after_ms and retry at most twice
+in 60 s. Never cancel unrelated work or replay a start receipt.
+followup_to: a completed job_id or group_id plus question. Earlier inputs carry over (a field you pass, even empty,
+replaces them); files are recopied as they are now (expose_from_parent: false to skip).
+retry_of: a failed job_id alone re-runs its saved inputs; fix auth/quota causes first and keep successful answers.
+mode follows context: facts = explore, proposal = review, proposal + counterpoints = debate. mode: research only
+when named: each consultant investigates on the web and cites sources (needs network on); its report is in its own answer.
+For code: expose_diff: { repo, base? }, expose_paths: [absolute paths] of callers, tests and config. Copies are
+read-only, secrets masked, symlinks/protected paths skipped; caps 20 entries, 500 files, 5 MB. Check files_exposed;
+missing premises stay unknown. Logs and test output go in artifacts, premises in facts.
+network: off removes web access only; the brief and files read still reach each model. With exposed files pass
+network: off unless the question needs the web (research, current documentation).
 caller/caller_model identify you; initiator: user only when asked. Optional prediction: { expected, worry } stays local.`;
 
 // One consultation's record: the single form of consult_record, and each
@@ -324,12 +322,10 @@ export function createServer(manager = new JobManager()) {
       title: 'Record what checking a point showed',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        'Save checks against point IDs from consult_get: f1 (finding), u1 (unknown), c1 (next check). ' +
-        'verdict = confirmed/refuted/not_applicable/unverifiable/unverified; effect = decision impact; note = checked inputs, environment, evidence and limits. ' +
-        'Confirmed is not adoption; refuted means the claim did not hold in the recorded check. Partial checks stay unverified with their scope in note. Record only checked points; same ID replaces its entry. ' +
-        'Use records: [{ job_id, entries, reflection? }, ...] for one fan-out batch. Invalid jobs/IDs prevent every write; ' +
-        'write failures appear per job in results. Saved history survives restart; verdict/effect and bounded new evidence notes go to follow-ups. Legacy notes remain local until recorded again. ' +
-        'Optional reflection describes what the answer added over your prediction.',
+        'Save checks against point IDs (f1 finding, u1 unknown, c1 next check). effect = decision impact; note = what was checked, how, and its limits. ' +
+        'Confirmed is not adoption; refuted = did not hold in that check; a partial check stays unverified with its scope in note. Record only checked points; the same ID replaces its entry. ' +
+        'records: [{ job_id, entries, reflection? }] saves a fan-out in one call; an invalid job or ID writes nothing, and write failures are listed per job. ' +
+        'Verdicts, effects and notes go to follow-ups.',
       inputSchema: z.object({
         ...recordShape,
         job_id: recordShape.job_id.optional(),

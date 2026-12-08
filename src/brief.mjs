@@ -146,6 +146,7 @@ const EFFORT = [
   'Give concrete grounds for each finding, including the relevant evidence or specific example, and retain',
   'the unknowns, decision changers and disagreements that affect the advice. Aim for 3–5 findings and brief',
   'field values as a soft target, not a cap: do not omit material disagreement, unknowns or evidence to meet it.',
+  'When the success criteria ask for more findings than that, the success criteria win.',
 ];
 const EFFORT_RESEARCH = [
   'This session is time-boxed, and the box is sized for an investigation. Use it: a research answer normally',

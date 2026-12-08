@@ -600,3 +600,49 @@ test('another server can cancel a whole fan-out it did not start', async () => {
     ['cancelled', 'cancelled'],
   );
 });
+
+test(
+  'a server killed mid-consultation leaves its consultant running until the next server stops it',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const { spawn } = await import('node:child_process');
+    const jobsUrl = new URL('../src/jobs.mjs', import.meta.url).href;
+    const server = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+    const { JobManager } = await import(${JSON.stringify(jobsUrl)});
+    const mgr = new JobManager();
+    console.log(mgr.start(${JSON.stringify(reviewRequest())}).job_id);
+    await mgr.jobs.get(mgr.order[0]).promise;
+  `,
+      ],
+      // A consultant that shrugs off SIGTERM, so only the follow-up SIGKILL ends it.
+      { env: { ...process.env, STUB_BEHAVIOR: 'ignore_term' } },
+    );
+    let out = '';
+    server.stdout.on('data', (d) => {
+      out += d;
+    });
+    await waitFor(() => /job_\w+\n/.test(out), { timeoutMs: 8000 });
+    const jobId = out.trim();
+    await waitFor(() => store.loadRunning(jobId)?.owner?.consultant, { timeoutMs: 8000 });
+    const { pgid } = store.loadRunning(jobId).owner.consultant;
+    try {
+      server.kill('SIGKILL');
+      await new Promise((r) => server.on('exit', r));
+      assert.ok(alive(-pgid), 'the consultant outlives the server killed with SIGKILL');
+      new JobManager().sweepInterrupted();
+      assert.equal(store.loadRound(jobId).failure.kind, 'interrupted');
+      await waitFor(() => !alive(-pgid), { timeoutMs: 5000 });
+    } finally {
+      try {
+        process.kill(-pgid, 'SIGKILL');
+      } catch {
+        /* already stopped */
+      }
+    }
+  },
+);

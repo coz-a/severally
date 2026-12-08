@@ -79,11 +79,15 @@ there is no need to repeat the question's premises there. Code questions still n
   same time budget, with the same consultant and model; the earlier failures are listed under `retries`.
 - A consultant whose model has used up its account quota (`usage_limit`) is run again once on its `fallback_model`,
   if the config names one. The answer says that the fallback gave it, and `model` shows the one that answered.
+- An OpenCode answer that ends before it can be read (cut off mid-way while the CLI exits normally) is run again
+  once, inside the same time budget; the cut run is listed under `retries`.
 - A consultant that runs out of time leaves the end of what it had written beside the failure, marked partial:
   something to read, not an answer.
 - A consultation saved to history stays readable after the server restarts, and from any other severally process on the machine.
   One still running elsewhere reads as running; one whose server stopped abruptly (a crash or a kill) before it
   finished comes back as `interrupted`; an ordinary shutdown records its running consultations as cancelled.
+  On macOS and Linux, the next server start also stops the consultant such a server left running, after checking
+  from its start time that the process is still the one it launched.
 - If saving an answer fails, `consult_get` still returns the answer with `history_warning`. Its `stage` distinguishes
   a round write failure from an index failure; `round_saved`, `index_saved` and `recovery_saved` say which copies reached disk.
   Fix the storage permissions or free space, then get the job again to retry saving without calling the consultant.
@@ -259,8 +263,7 @@ executable admitted new siblings; and a legacy `jobs/<id>/home` created after la
 Existing legacy homes were denied, and public-file reads succeeded. Moving the executable outside the
 credential root kept replaced and new children of that root denied. Denying the whole root and adding a
 read exception for its executable directory also denied the executable in this probe, so that configuration
-cannot replace the entry snapshot. Avoid running pre-1.7
-severally alongside current consultations. These probes did not call a model or repeat an authenticated
+cannot replace the entry snapshot. These probes did not call a model or repeat an authenticated
 consultation; macOS and Windows remain untested for these cases.
 
 OpenCode denies protected paths in absolute and Location/worktree-relative form. Its `grep` and `glob` are
@@ -272,7 +275,9 @@ the requested path and its real path against the same protected roots and filena
 resolve, and passes the canonical path to the CLI. It also resolves the protected roots on each read so a
 root created or retargeted after launch remains covered. It supplies both the V1 `server()` and V2 `setup()` hooks;
 no user plugins are inherited. The check and the CLI's file open are separate operations: replacement of a
-canonical file or ancestor between them remains unprotected.
+canonical file or ancestor between them remains unprotected. The synthetic HOME holds a copy of your OpenCode
+`auth.json` cut down to the providers of the consultant's model and its `fallback_model`; it is copied whole only
+when a model names no provider.
 
 On Linux/OpenCode 2.0.24, synthetic checks on 2026-10-26 refused direct, relative, symlinked and swapped-alias
 reads before any synthetic secret reached the localhost mock provider; a public file was read successfully.
@@ -347,11 +352,9 @@ unreadable.
 
 Each answer carries a `boundary` record of what that consultant was launched with (what it could read, its shell,
 whether it had the web, whether credential paths were blocked) and `tool_calls`, the tools it actually called,
-counted from the CLI's own event stream (Claude Code does not stream its tool calls, so it has none). For Codex,
-Antigravity and OpenCode, `tool_inputs` adds what those calls were given: the shell commands Codex ran (at most 30,
-secrets masked and each cut to 200 characters; never their output) or the paths and patterns the file tools of
-Antigravity and OpenCode were given, and how
-many of the files handed over a call names. A name in a call is not proof that the file was read, and a file that
+counted from the CLI's own event stream. `tool_inputs` adds what those calls were given: the shell commands Codex
+ran (at most 30, secrets masked and each cut to 200 characters; never their output) or the paths and patterns the
+file tools of Claude Code, Antigravity and OpenCode were given, and how many of the files handed over a call names. A name in a call is not proof that the file was read, and a file that
 is not named was not necessarily skipped. The group view shows only the count (`exposed_files_in_tool_inputs`).
 
 `npm run doctor` checks the boundary against the CLIs installed on your machine. Each consultant is asked to:

@@ -205,7 +205,7 @@ import { POLICY } from './policy.mjs';
  * @property {string} job_id
  * @property {string | undefined} [chain_id] set on a follow-up: the chain it continues
  * @property {number | undefined} [round] set on a follow-up: the round it opens
- * @property {{ pid: number, deadline_at: string } | undefined} [owner]
+ * @property {{ pid: number, deadline_at: string, consultant?: { pgid: number, stamp: string } | undefined } | undefined} [owner] `consultant`: the process group of the CLI it is running now, so a restart can stop it
  */
 
 /**

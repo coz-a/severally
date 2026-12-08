@@ -81,7 +81,7 @@ raw probe rows and relevant CLI events beside the record when investigating chan
 ## Command line
 
 ```bash
-npx -y severally-mcp@latest install [--dry-run] [--manual] [--force] [--skip-global] [--allow-local-tools]
+npx -y severally-mcp@latest install [--dry-run] [--manual] [--force] [--skip-global] [--allow-local-tools] [--allow-start]
 ```
 
 If npm selects an installed server instead of the installer, name the package and installer executable separately:
@@ -100,6 +100,7 @@ an installed runtime named `severally-mcp` does not supply the `severally-instal
 | `--force` | registers again where severally is already registered, instead of leaving it as it is |
 | `--skip-global` | skips the global npm install in plugin mode, when `severally-mcp` on `PATH` is already this install |
 | `--allow-local-tools` | adds severally's five local tools to Claude Code's allow list without asking; `consult_start` still asks |
+| `--allow-start` | adds `consult_start` to Claude Code's allow list without asking, so consultations start without the approval prompt; see [below](#letting-consultations-start-without-the-prompt-too) |
 
 
 ## From a clone
@@ -232,7 +233,8 @@ Windows. Pass `--manual` to use manual mode on macOS/Linux too.
   and removes its own earlier Claude Code copy (`~/.claude/skills/severally`) and user-scope registration. It also
   updates the marketplace copy (see [Updating](#updating)).
 - At the end, if Claude Code is present and `~/.claude/settings.json` does not yet allow severally's five local
-  tools, it offers to add them (see the next section). It changes nothing else in that file.
+  tools, it offers to add them, and then asks separately about `consult_start` (see the next section). It changes
+  nothing else in that file.
 - For Codex, the marketplace file `.agents/plugins/marketplace.json` is copied from this repository; no public
   listing is involved.
 
@@ -240,7 +242,8 @@ Windows. Pass `--manual` to use manual mode on macOS/Linux too.
 
 Every tool except `consult_start` stays on your machine: `consult_get` (called repeatedly while a
 consultation runs), `consult_list`, `consult_cancel`, `consult_record` and `consult_export`. Keep `consult_start` prompting: it is the point where
-material leaves for another vendor, and the installer never adds it.
+material leaves for another vendor, and the installer adds it only when you say so
+([below](#letting-consultations-start-without-the-prompt-too)).
 
 - **Claude Code**: the Skill already allows these five tools (its `allowed-tools`) for the turn it is invoked in, so
   polling a consultation does not prompt each time; the Skill itself asks for approval once. For the later turns
@@ -278,10 +281,18 @@ The installer does not touch the permissions of Codex, Antigravity or OpenCode.
 
 The agent consults on its own (the Skill tells it not to ask whether to), so with `consult_start` prompting, every
 consultation it starts waits for you once. That prompt is the only check before material leaves your machine, so it
-stays by default. To drop it, add `consult_start` the same way as the tools above:
-`mcp__plugin_severally_severally__consult_start` in Claude Code's allow list, or a
-`[mcp_servers.severally.tools.consult_start]` table in Codex's `config.toml` (for a `--manual` registration; not
-checked for the plugin install).
+stays by default. There are three ways to drop it in Claude Code:
+
+- At the prompt, choose "Yes, and don't ask again". Claude Code then saves the rule in that project's
+  `.claude/settings.local.json`, so it applies to that project only (checked with Claude Code 2.1.339).
+- Answer yes when the installer asks "Also let it start consultations (consult_start) without asking each time?"
+  (the default is no), or install with `--allow-start`. The rule goes into `~/.claude/settings.json` and applies
+  everywhere.
+- Add `mcp__plugin_severally_severally__consult_start` (`mcp__severally__consult_start` for `--manual`) to an
+  allow list yourself.
+
+For Codex, add a `[mcp_servers.severally.tools.consult_start]` table to `config.toml` the same way as the tools
+above (for a `--manual` registration; not checked for the plugin install).
 
 From then on, each consultation sends these to every consultant's model without asking you: the brief, the files
 it exposes, and whatever the consultant reads while it runs (see
@@ -290,9 +301,7 @@ agent can reach may go to those vendors.
 
 ## Updating
 
-Before moving from a pre-1.7 installation, finish or stop its consultations and stop its servers. Do not run
-that version alongside current consultations: an old-format `jobs/<id>/home` created after a current consultant
-starts was readable in a Linux synthetic probe. After updating, restart the clients so they use the new server.
+After updating, restart the clients so they use the new server.
 
 With `npx -y severally-mcp@latest install`, npx asks npm for the newest version each time rather than reusing
 an older cached version. Version-by-version changes are in the [releases](https://github.com/coz-a/severally/releases).

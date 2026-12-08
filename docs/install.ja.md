@@ -79,7 +79,7 @@ doctor の各行には `evidence`、live-check の出力には `compatibility:` 
 ## コマンドライン
 
 ```bash
-npx -y severally-mcp@latest install [--dry-run] [--manual] [--force] [--skip-global] [--allow-local-tools]
+npx -y severally-mcp@latest install [--dry-run] [--manual] [--force] [--skip-global] [--allow-local-tools] [--allow-start]
 ```
 
 npm がインストーラの代わりに導入済みのサーバを選ぶときは、パッケージとインストーラの実行ファイルを別々に指定します。
@@ -98,6 +98,7 @@ npx --yes --package=severally-mcp@latest -- severally-install --dry-run
 | `--force` | すでに登録してあっても、そのままにせず登録し直す |
 | `--skip-global` | プラグイン方式で npm のグローバルなインストールを飛ばす。`PATH` 上の `severally-mcp` がすでにこのインストールを指しているときだけ使える |
 | `--allow-local-tools` | severally の手元で完結する 5 つのツールを、確認なしで Claude Code の許可リストに足す。`consult_start` は確認を残す |
+| `--allow-start` | `consult_start` を、確認なしで Claude Code の許可リストに足す。相談が承認なしで始まる。[後述](#相談の開始の確認も省く)を参照 |
 
 
 ## クローンから入れる
@@ -228,7 +229,8 @@ Codex、Antigravity、OpenCode からも使うなら、クローンしてイン�
   インストーラが入れた Claude Code 用の写し（`~/.claude/skills/severally`）とユーザスコープの登録も取り除きます。
   マーケットプレイス版の更新も行います（[更新](#更新)を参照）。
 - 最後に、Claude Code があり、`~/.claude/settings.json` が severally の手元で完結する 5 つのツールをまだ許可して
-  いなければ、足すかどうかを訊きます（次の節を参照）。このファイルのほかの部分は変えません。
+  いなければ、足すかどうかを訊きます。続けて `consult_start` について別に訊きます（次の節を参照）。このファイルの
+  ほかの部分は変えません。
 - Codex のマーケットプレイスのファイル `.agents/plugins/marketplace.json` は、このリポジトリから写します。
   公開されているマーケットプレイスは使いません。
 
@@ -236,7 +238,7 @@ Codex、Antigravity、OpenCode からも使うなら、クローンしてイン�
 
 `consult_start` 以外の 5 つのツールは手元で完結します。`consult_get`（相談が動いている間、繰り返し呼ぶ）、`consult_list`、
 `consult_cancel`、`consult_record`、`consult_export` です。`consult_start` は確認を残します。ほかのベンダーに材料を
-送るのはこの呼び出しなので、インストーラも足しません。
+送るのはこの呼び出しなので、インストーラはあなたが求めたときだけ足します（[後述](#相談の開始の確認も省く)）。
 
 - **Claude Code**: Skill が、呼ばれたターンの間はこの 5 つを許可します（`allowed-tools`）。そのため相談のポーリングで
   毎回は確認が出ません。代わりに Skill 自体の承認を 1 度求められます。後のターン（判定の記録や追加質問）でも省くために、
@@ -273,9 +275,17 @@ Codex、Antigravity、OpenCode からも使うなら、クローンしてイン�
 
 エージェントは自分から相談します（相談するかどうかを訊かないよう Skill が指示しています）。そのため `consult_start` の
 確認を残すと、エージェントが始める相談のたびに 1 回あなたの確認を待ちます。この確認は、材料が手元を離れる前の
-唯一の歯止めなので、既定では残します。省くときは、上のツールと同じ書き方で `consult_start` も足します。
-Claude Code なら許可リストに `mcp__plugin_severally_severally__consult_start` を、Codex なら `config.toml` に
-`[mcp_servers.severally.tools.consult_start]` の表を書きます（`--manual` で登録した場合。プラグイン方式では確かめていません）。
+唯一の歯止めなので、既定では残します。Claude Code で省く方法は 3 つあります。
+
+- 確認の画面で「Yes, and don't ask again」を選ぶ。Claude Code はその規則をプロジェクトの
+  `.claude/settings.local.json` に保存するので、そのプロジェクトにだけ効きます（Claude Code 2.1.339 で確認）。
+- インストーラの「Also let it start consultations (consult_start) without asking each time?」に yes と答える
+  （既定は no）か、`--allow-start` を付けてインストールする。規則は `~/.claude/settings.json` に入り、どこでも効きます。
+- 許可リストに `mcp__plugin_severally_severally__consult_start`（`--manual` では `mcp__severally__consult_start`）を
+  自分で足す。
+
+Codex では上のツールと同じ書き方で `config.toml` に `[mcp_servers.severally.tools.consult_start]` の表を書きます
+（`--manual` で登録した場合。プラグイン方式では確かめていません）。
 
 そうすると、どの相談でも次のものが、あなたに訊かずに各相談相手のモデルへ送られます。ブリーフ、渡したファイル、
 相談相手が実行中に読んだものです（[相談相手が読めるものとできること](../README.ja.md#相談相手が読めるものとできること)）。
@@ -283,9 +293,7 @@ Claude Code なら許可リストに `mcp__plugin_severally_severally__consult_s
 
 ## 更新
 
-1.7 より前のバージョンから更新するときは、旧バージョンの相談を終えるか取り消し、旧バージョンのサーバを止めてから更新してください。
-旧バージョンを現在のバージョンによる相談と同時に動かさないでください。Linux の合成試験では、現在の相談相手の起動後に作られた
-旧形式の `jobs/<id>/home` を読み取れました。更新後はクライアントを再起動し、新しいサーバを使ってください。
+更新後はクライアントを再起動し、新しいサーバを使ってください。
 
 `npx -y severally-mcp@latest install` の `@latest` を付けると、npx は毎回 npm に最新版を問い合わせ、
 キャッシュにある古いバージョンは使いません。バージョンごとの変更点は[リリース](https://github.com/coz-a/severally/releases)にあります。
