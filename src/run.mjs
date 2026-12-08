@@ -206,7 +206,8 @@ export function stopOrphan({ pgid, stamp }) {
     }
   };
   send('SIGTERM');
-  setTimeout(() => send('SIGKILL'), POLICY.killGraceMs).unref();
+  // Gone leader (null): its group may linger. Another stamp: the pid is someone else's now.
+  setTimeout(() => [stamp, null].includes(processStamp(pgid)) && send('SIGKILL'), POLICY.killGraceMs).unref();
 }
 
 export class ProcHandle {

@@ -38400,6 +38400,7 @@ var init_failures = __esm({
   "src/failures.mjs"() {
     "use strict";
     RULES = [
+      [/per.?minute|\bretry in \d+(\.\d+)?\s*s\b/i, "rate_limited", []],
       [
         /\b(usage limit|quota (exceeded|reached|exhausted)|out of credits|more credits|reached your .* limit|hit your (weekly |daily |monthly |\d+-hour )?limit|(weekly|daily|monthly|\d+-hour) limit reached|exceeded your (current )?quota|insufficient_quota|credit balance)\b/i,
         "usage_limit",
@@ -38490,7 +38491,7 @@ function stopOrphan({ pgid, stamp }) {
     }
   };
   send("SIGTERM");
-  setTimeout(() => send("SIGKILL"), POLICY.killGraceMs).unref();
+  setTimeout(() => [stamp, null].includes(processStamp(pgid)) && send("SIGKILL"), POLICY.killGraceMs).unref();
 }
 function runChild({
   command,

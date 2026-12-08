@@ -277,7 +277,7 @@ test('a transient refusal is rate_limited, a used-up quota stays usage_limit', (
   assert.equal(isRetriable('usage_limit'), false);
 });
 
-test('used-up quotas in the words the CLIs and APIs use are usage_limit', () => {
+test('limits in the words the CLIs and APIs use: used-up quotas are usage_limit, per-minute ones rate_limited', () => {
   // Messages seen in consultation records, and the API quota wording.
   /** @type {Array<[string, string]>} */
   const cases = [
@@ -290,6 +290,11 @@ test('used-up quotas in the words the CLIs and APIs use are usage_limit', () => 
     ['5-hour limit reached ∙ resets 3am', 'usage_limit'],
     ['You exceeded your current quota, please check your plan and billing details.', 'usage_limit'],
     ['Rate limit reached for requests per min', 'rate_limited'],
+    [
+      'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-x. Please retry in 6.5s.',
+      'rate_limited',
+    ],
+    ['Quota exceeded for quota metric GenerateRequestsPerMinutePerProjectPerModel', 'rate_limited'],
   ];
   for (const [message, kind] of cases) assert.equal(classifyMessage(message), kind, message);
 });
