@@ -356,7 +356,7 @@ export class ProcHandle {
  * @property {readonly string[]} [FILE_READ_TOOLS] the names toolCalls reports for reading a file
  * @property {readonly string[]} [ALLOWED_TOOLS] the only tools the consultant may call; any other is refused
  * @property {() => Promise<void>} [prepare]
- * @property {(args: { workdir: string, network?: 'on' | 'off' | undefined }) => Sandbox} [prepareSandbox]
+ * @property {(args: { workdir: string, network?: 'on' | 'off' | undefined, models?: Array<string | null | undefined> }) => Sandbox} [prepareSandbox]
  * @property {(args: { run: ChildResult, sandbox: Sandbox }) => string} [diagnostics]
  * @property {(args: { interpreted: Interpreted, sandbox: Sandbox, model: string }) => boolean} [recoverAuthFailure]
  * @property {(line: string) => string} [compactLine]

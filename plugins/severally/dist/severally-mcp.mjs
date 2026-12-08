@@ -40252,7 +40252,7 @@ function readRules(workdir) {
   const deny = [...paths].flatMap((r) => [r, `${r}/**`]).concat(PROTECTED_FILE_NAMES.flatMap((n) => [n, `**/${n}`]));
   return { "*": "allow", ...Object.fromEntries(deny.map((p) => [p, "deny"])) };
 }
-function prepareSandbox2({ workdir, network = "on" }) {
+function prepareSandbox2({ workdir, network = "on", models = [] }) {
   const root = sandboxHome(path12.basename(path12.dirname(workdir)));
   const configDir = path12.join(root, ".config", "opencode");
   const dataDir = path12.join(root, ".local", "share", "opencode");
@@ -40302,7 +40302,7 @@ function prepareSandbox2({ workdir, network = "on" }) {
   const link = path12.join(dataDir, "auth.json");
   let credentials = "missing";
   if (fs9.existsSync(source)) {
-    fs9.copyFileSync(source, link);
+    fs9.writeFileSync(link, authFor(fs9.readFileSync(source, "utf8"), models), { mode: 384 });
     fs9.chmodSync(link, 384);
     credentials = "copy";
   }
@@ -40341,6 +40341,19 @@ function prepareSandbox2({ workdir, network = "on" }) {
     seed: (provider) => seedCredentialFromAuth(sandbox, provider)
   };
   return sandbox;
+}
+function authFor(text2, models) {
+  const named = models.filter((m) => typeof m === "string" && m !== "").map(String);
+  if (!named.length || !named.every((m) => /^[^/]+\//.test(m))) return text2;
+  const providers = new Set(named.map((m) => m.split("/")[0]));
+  try {
+    const all = JSON.parse(text2);
+    if (!all || typeof all !== "object" || Array.isArray(all)) return text2;
+    return `${JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => providers.has(p))), null, 2)}
+`;
+  } catch {
+    return text2;
+  }
 }
 function seedCredentialFromAuth(sandbox, provider) {
   if (!DatabaseSync || typeof provider !== "string" || !provider) return false;
@@ -42171,7 +42184,7 @@ var init_jobs = __esm({
           "response-schema.json",
           JSON.stringify(resultSchema(req.mode), null, 2)
         );
-        const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network }) : null;
+        const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network, models: [job.model, consultant.fallbackModel] }) : null;
         try {
           const t = POLICY.clis[cli];
           const envProblem = operatorEnvProblem(cli, t.extraEnv, Object.keys(sandbox?.env ?? {}));

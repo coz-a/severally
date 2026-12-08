@@ -271,7 +271,9 @@ the requested path and its real path against the same protected roots and filena
 resolve, and passes the canonical path to the CLI. It also resolves the protected roots on each read so a
 root created or retargeted after launch remains covered. It supplies both the V1 `server()` and V2 `setup()` hooks;
 no user plugins are inherited. The check and the CLI's file open are separate operations: replacement of a
-canonical file or ancestor between them remains unprotected.
+canonical file or ancestor between them remains unprotected. The synthetic HOME holds a copy of your OpenCode
+`auth.json` cut down to the providers of the consultant's model and its `fallback_model`; it is copied whole only
+when a model names no provider.
 
 On Linux/OpenCode 2.0.24, synthetic checks on 2026-10-26 refused direct, relative, symlinked and swapped-alias
 reads before any synthetic secret reached the localhost mock provider; a public file was read successfully.

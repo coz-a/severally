@@ -1311,7 +1311,9 @@ export class JobManager {
       JSON.stringify(resultSchema(req.mode), null, 2),
     );
     // Left out, not undefined, when the request names none.
-    const sandbox = adapter.prepareSandbox ? adapter.prepareSandbox({ workdir, network: req.network }) : null;
+    const sandbox = adapter.prepareSandbox
+      ? adapter.prepareSandbox({ workdir, network: req.network, models: [job.model, consultant.fallbackModel] })
+      : null;
 
     try {
       const t = POLICY.clis[cli];

@@ -160,10 +160,10 @@ const AUTH_REL = path.join('.local', 'share', 'opencode', 'auth.json');
 
 /**
  * Build the synthesised HOME for one consultation.
- * @param {{workdir: string, network?: 'on' | 'off' | undefined}} opts workdir is <jobdir>/work; the home is store.sandboxHome(<job id>).
+ * @param {{workdir: string, network?: 'on' | 'off' | undefined, models?: Array<string | null | undefined>}} opts workdir is <jobdir>/work; the home is store.sandboxHome(<job id>). models: the model and fallback this consultation may run, whose providers' credentials are copied.
  * @returns {OpencodeSandbox}
  */
-export function prepareSandbox({ workdir, network = 'on' }) {
+export function prepareSandbox({ workdir, network = 'on', models = [] }) {
   const root = sandboxHome(path.basename(path.dirname(workdir)));
   const configDir = path.join(root, '.config', 'opencode');
   const dataDir = path.join(root, '.local', 'share', 'opencode');
@@ -220,7 +220,7 @@ export function prepareSandbox({ workdir, network = 'on' }) {
     // symlink would land in the operator's real store -- the one file here
     // that outlives the job. A stale copy is discarded with the sandbox,
     // which is exactly the right lifetime for a refreshed key.
-    fs.copyFileSync(source, link);
+    fs.writeFileSync(link, authFor(fs.readFileSync(source, 'utf8'), models), { mode: 0o600 });
     fs.chmodSync(link, 0o600);
     credentials = 'copy';
   }
@@ -264,6 +264,29 @@ export function prepareSandbox({ workdir, network = 'on' }) {
     seed: (provider) => seedCredentialFromAuth(sandbox, provider),
   };
   return sandbox;
+}
+
+/**
+ * The operator's auth.json cut down to the providers of the models this
+ * consultation may run (`provider/model`), so keys for other services stay
+ * out of the consultant's HOME. Copied whole when a model names no provider
+ * or the file does not parse: a consultation that cannot authenticate is
+ * worse than one that holds a key it does not use.
+ * @param {string} text
+ * @param {Array<string | null | undefined>} models
+ * @returns {string}
+ */
+export function authFor(text, models) {
+  const named = models.filter((m) => typeof m === 'string' && m !== '').map(String);
+  if (!named.length || !named.every((m) => /^[^/]+\//.test(m))) return text;
+  const providers = new Set(named.map((m) => m.split('/')[0]));
+  try {
+    const all = JSON.parse(text);
+    if (!all || typeof all !== 'object' || Array.isArray(all)) return text;
+    return `${JSON.stringify(Object.fromEntries(Object.entries(all).filter(([p]) => providers.has(p))), null, 2)}\n`;
+  } catch {
+    return text;
+  }
 }
 
 /**

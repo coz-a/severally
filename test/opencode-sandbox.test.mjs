@@ -14,7 +14,7 @@ fs.mkdirSync(realAuthDir, { recursive: true });
 fs.writeFileSync(path.join(realAuthDir, 'auth.json'), '{"zai-coding-plan":{"type":"api","key":"test-key"}}');
 
 sandboxEnv({ SEVERALLY_OPENCODE_CRED_HOME: credHome });
-const { prepareSandbox, seedCredentialFromAuth } = await import('../src/adapters/opencode-sandbox.mjs');
+const { prepareSandbox, seedCredentialFromAuth, authFor } = await import('../src/adapters/opencode-sandbox.mjs');
 
 test('an unavailable SQLite recovery explains a relevant model failure without altering unrelated failures', () => {
   const workdir = makeWorkdir();
@@ -160,6 +160,20 @@ test('the credential is copied into the sandbox as a regular file, never linked'
     'a CLI-side credential refresh (2.x rewrites auth.json in place) must not write through to the real store',
   );
   assert.ok(fs.readFileSync(link, 'utf8').includes('test-key'));
+  sandbox.cleanup();
+});
+
+test('only the providers of the models a consultation may run cross into the sandbox', () => {
+  const all = JSON.stringify({ openrouter: { type: 'api', key: 'or' }, zai: { type: 'api', key: 'z' }, other: { key: 'x' } });
+  const keys = (models) => Object.keys(JSON.parse(authFor(all, models))).sort();
+  assert.deepEqual(keys(['openrouter/deepseek/deepseek-v4.1-flash#high']), ['openrouter']);
+  assert.deepEqual(keys(['openrouter/qwen/q#', 'zai/glm-5.3']), ['openrouter', 'zai'], 'the fallback provider too');
+  assert.deepEqual(keys(['openrouter/a', null]), ['openrouter'], 'no fallback configured');
+  assert.deepEqual(keys(['bare-model']), ['openrouter', 'other', 'zai'], 'no provider named: copied whole');
+  assert.deepEqual(keys([]), ['openrouter', 'other', 'zai']);
+  assert.equal(authFor('not json', ['openrouter/a']), 'not json');
+  const sandbox = prepareSandbox({ workdir: makeWorkdir(), models: ['openrouter/a'] });
+  assert.equal(fs.readFileSync(path.join(sandbox.root, '.local', 'share', 'opencode', 'auth.json'), 'utf8').trim(), '{}');
   sandbox.cleanup();
 });
 
