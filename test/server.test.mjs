@@ -87,7 +87,7 @@ test('start -> get -> structured result, over MCP', async () => {
   const { client, close } = await connect();
   const started = payload(await client.callTool({ name: 'consult_start', arguments: { request: reviewRequest() } }));
   assert.ok(started.job_id);
-  assert.equal(started.limits.models.codex, 'gpt-6.1-sol');
+  assert.equal(started.limits.models.codex, 'gpt-6.3-astra');
 
   const view = payload(await client.callTool({ name: 'consult_get', arguments: { job_id: started.job_id, wait_ms: 20000 } }));
   assert.equal(view.status, 'completed');

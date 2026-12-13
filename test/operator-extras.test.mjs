@@ -91,7 +91,7 @@ test('every consultant defaults to high effort, and the effort key overrides it'
 });
 
 test('extraArgsProblem refuses every spelling of a taken flag and passes the rest', () => {
-  const codexArgs = ['exec', '-s', 'read-only', '-c', 'hooks.enabled=false', '-'];
+  const codexArgs = ['exec', '-s', 'read-only', '-c', 'features.hooks=false', '-'];
   for (const bad of [
     ['-s', 'x'],
     ['--sandbox=x'],

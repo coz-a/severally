@@ -164,8 +164,8 @@ Part of the output on a machine with Codex and Claude Code:
 config: ok
 
 consultants:
-  codex: codex, gpt-6.1-sol  available
-  claude-code: claude-code, claude-opus-5-5  available
+  codex: codex, gpt-6.3-astra  available
+  claude-code: claude-code, claude-fable-5-2  available
 
 clients:
   Claude Code  registered (listed by the client)

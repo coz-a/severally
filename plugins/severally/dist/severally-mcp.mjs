@@ -1092,9 +1092,9 @@ var init_consultants = __esm({
     "use strict";
     CLI_IDS = Object.freeze(["codex", "claude-code", "antigravity", "opencode"]);
     DEFAULT_MODELS = Object.freeze({
-      codex: "gpt-6.1-sol",
-      "claude-code": "claude-opus-5-5",
-      antigravity: "gemini-4-argon-high",
+      codex: "gpt-6.3-astra",
+      "claude-code": "claude-fable-5-2",
+      antigravity: "gemini-4-neon-high",
       opencode: "openrouter/deepseek/deepseek-v4.1-flash-1017#high"
     });
     CLI_VENDORS = Object.freeze({ codex: "openai", "claude-code": "anthropic", antigravity: "google", opencode: null });
@@ -39235,6 +39235,15 @@ function placementNote() {
   }
   return null;
 }
+function heldGuard(file2) {
+  if (process.platform !== "win32" || !/^\.codex-provisioning-[^/]*\.guard$/.test(path8.posix.basename(file2))) return false;
+  try {
+    const stat = fs5.statSync(file2);
+    return stat.isFile() && stat.size === 0;
+  } catch {
+    return false;
+  }
+}
 function filesystemPermissions() {
   fs5.mkdirSync(path8.join(POLICY.home, "homes"), { recursive: true, mode: 448 });
   let executable = findCommand(POLICY.clis.codex.cli);
@@ -39253,7 +39262,7 @@ function filesystemPermissions() {
     const relative = executable ? path8.relative(p, executable) : null;
     const executableEntry = relative && relative !== ".." && !relative.startsWith(`..${path8.sep}`) && !path8.isAbsolute(relative) ? relative.split(path8.sep)[0] : null;
     if (executableEntry)
-      return listDir(p).filter((n) => n !== executableEntry).map((n) => `${p}/${n}`);
+      return listDir(p).filter((n) => n !== executableEntry).map((n) => `${p}/${n}`).filter((q) => !heldGuard(q));
     const star = p.indexOf("/*/");
     if (star === -1) return process.platform === "win32" && !fs5.existsSync(p) ? [] : [p];
     const [parent, rest] = [p.slice(0, star), p.slice(star + 3)];
@@ -39278,7 +39287,7 @@ function buildInvocation({ workdir, schemaPath, consultant, network = "on", mode
     `tools.web_search=${network !== "off"}`,
     ...network === "off" ? ["-c", 'web_search="disabled"'] : mode === "research" ? ["-c", 'web_search="live"'] : [],
     "-c",
-    "hooks.enabled=false",
+    "features.hooks=false",
     "-c",
     "agents.enabled=false",
     "-c",
@@ -39914,6 +39923,9 @@ function prepareSandbox({ workdir, network = "on" }) {
       fs6.chmodSync(link, 384);
       credentials = "copy";
     }
+  } else if (fs6.existsSync(path9.join(credentialsHome(), SESSION_MARKER_REL))) {
+    fs6.writeFileSync(path9.join(root, SESSION_MARKER_REL), "", { mode: 384 });
+    credentials = "keyring";
   }
   return {
     root,
@@ -39941,7 +39953,7 @@ function prepareSandbox({ workdir, network = "on" }) {
     }
   };
 }
-var SANDBOX_ALLOW, SANDBOX_DENY, ALLOWED_TOOLS, WEB_TOOLS, PATH_TOOLS, TOKEN_REL;
+var SANDBOX_ALLOW, SANDBOX_DENY, ALLOWED_TOOLS, WEB_TOOLS, PATH_TOOLS, TOKEN_REL, SESSION_MARKER_REL;
 var init_antigravity_sandbox = __esm({
   "src/adapters/antigravity-sandbox.mjs"() {
     "use strict";
@@ -39953,6 +39965,7 @@ var init_antigravity_sandbox = __esm({
     WEB_TOOLS = /* @__PURE__ */ new Set(["search_web", "read_url_content"]);
     PATH_TOOLS = ["view_file", "read_file", "read_url_content"];
     TOKEN_REL = path9.join(".gemini", "antigravity-cli", "antigravity-oauth-token");
+    SESSION_MARKER_REL = path9.join(".gemini", "antigravity-unified-session");
   }
 });
 
@@ -43740,7 +43753,7 @@ var init_server = __esm({
     init_schema();
     init_jobs();
     init_export();
-    SEVERALLY_VERSION = "2.18.0";
+    SEVERALLY_VERSION = "2.19.0";
     DEFAULT_WAIT_MS = process.env.SEVERALLY_MAX_WAIT_MS ? POLICY.maxWaitMs : Math.min(POLICY.maxWaitMs, 45e3);
     PROGRESS_EVERY_MS = 15e3;
     semver = (v) => String(v).split(".").map(Number);

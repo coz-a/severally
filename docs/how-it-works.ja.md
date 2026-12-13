@@ -449,13 +449,13 @@ Antigravity は、クエリを直せばキャッシュ自体が要らないか�
   "consultants": {
     "opus": { "cli": "claude-code", "model": "claude-opus-5-5" },
     "gpt": { "cli": "codex", "model": "gpt-6.1-sol" },
-    "gemini": { "cli": "antigravity", "model": "gemini-4-argon-high" }
+    "gemini": { "cli": "antigravity", "model": "gemini-4-neon-high" }
   }
 }
 ```
 
 モデルの ID は新しいモデルが出るたびに変わるので、使っている CLI に合わせて書き換えてください。`effort` を
-書かなければ、相談相手は effort `high` で動きます。ただし Antigravity はモデル名で決まり（`gemini-4-argon-high`）、
+書かなければ、相談相手は effort `high` で動きます。ただし Antigravity はモデル名で決まり（`gemini-4-neon-high`）、
 `effort` を書くと設定の誤りになります。
 
 そのうえで、主担当を安価なモデルで起動します（`claude --model sonnet`、動いているセッションなら

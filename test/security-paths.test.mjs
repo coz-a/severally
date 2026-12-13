@@ -163,6 +163,8 @@ for (const linked of [false, true]) {
     fs.writeFileSync(executable, '#!/usr/bin/env node\n', { mode: 0o700 });
     fs.writeFileSync(path.join(relocated, 'auth.json'), 'synthetic-auth');
     fs.mkdirSync(path.join(relocated, 'sessions'));
+    fs.writeFileSync(path.join(relocated, '.codex-provisioning-0123456789abcdef.guard'), '');
+    fs.writeFileSync(path.join(relocated, '.codex-provisioning-fedcba9876543210.guard'), 'not-empty');
     const file = path.join(home, 'binary-config.json');
     fs.writeFileSync(file, JSON.stringify({ clis: { codex: { bin: executable, env: { CODEX_HOME: relocated } } } }));
     const moduleUrl = new URL('../src/adapters/codex.mjs', import.meta.url).href;
@@ -184,5 +186,16 @@ for (const linked of [false, true]) {
     assert.ok(rules.includes(`${JSON.stringify(fwd(path.join(canonical, 'sessions')))} = "none"`));
     assert.ok(!rules.includes(`${JSON.stringify(fwd(canonical))} = "none"`));
     assert.ok(!rules.includes(`${JSON.stringify(fwd(path.join(canonical, 'packages')))} = "none"`));
+    // A running Codex holds its empty provisioning guard open, and the Windows
+    // sandbox cannot be built over a held file (HRESULT 0x80070020).
+    assert.equal(
+      rules.includes(`${JSON.stringify(fwd(path.join(canonical, '.codex-provisioning-0123456789abcdef.guard')))} = "none"`),
+      process.platform !== 'win32',
+      'an empty provisioning guard is left out of the Windows deny list',
+    );
+    assert.ok(
+      rules.includes(`${JSON.stringify(fwd(path.join(canonical, '.codex-provisioning-fedcba9876543210.guard')))} = "none"`),
+      'a guard file with content is still denied',
+    );
   });
 }

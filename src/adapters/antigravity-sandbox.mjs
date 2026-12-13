@@ -190,6 +190,13 @@ function hookCommand(script) {
 }
 
 const TOKEN_REL = path.join('.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+// agy 1.5.30 keeps the login in the OS keyring (Windows Credential Manager:
+// gemini:antigravity-unified) and writes no token file, only this empty marker.
+// The keyring belongs to the account, not to HOME, but agy looks there only
+// when the marker is in its home: without it `agy models` in the synthesised
+// home answered "Please sign in", with it the models were listed (checked live
+// on Windows, 2026-12-13). Not checked on macOS or Linux.
+const SESSION_MARKER_REL = path.join('.gemini', 'antigravity-unified-session');
 
 /**
  * Build the synthesised HOME for one consultation.
@@ -243,6 +250,9 @@ export function prepareSandbox({ workdir, network = 'on' }) {
       fs.chmodSync(link, 0o600);
       credentials = 'copy';
     }
+  } else if (fs.existsSync(path.join(credentialsHome(), SESSION_MARKER_REL))) {
+    fs.writeFileSync(path.join(root, SESSION_MARKER_REL), '', { mode: 0o600 });
+    credentials = 'keyring';
   }
 
   return {

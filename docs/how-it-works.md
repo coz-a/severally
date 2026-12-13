@@ -466,13 +466,13 @@ A `~/.severally/config.json` for this:
   "consultants": {
     "opus": { "cli": "claude-code", "model": "claude-opus-5-5" },
     "gpt": { "cli": "codex", "model": "gpt-6.1-sol" },
-    "gemini": { "cli": "antigravity", "model": "gemini-4-argon-high" }
+    "gemini": { "cli": "antigravity", "model": "gemini-4-neon-high" }
   }
 }
 ```
 
 Model ids change as new models come out; replace them with the ones your CLIs offer. Consultants run at effort
-`high` unless you set `effort`, except on Antigravity, where the model name sets it (`gemini-4-argon-high`) and an
+`high` unless you set `effort`, except on Antigravity, where the model name sets it (`gemini-4-neon-high`) and an
 `effort` key is a config mistake.
 
 Then start the lead on the cheaper model (`claude --model sonnet`, or `/model sonnet` in a running session). The

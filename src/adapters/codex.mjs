@@ -41,7 +41,12 @@
 //                         the rest of this server process then keeps
 //                         (fallBackFromMxc). The first elevated run may ask
 //                         for administrator approval of Codex's setup.
-//   hooks.enabled=false   no hook inheritance.
+//   features.hooks=false  no hook inheritance. Until codex 0.166 this was
+//                         hooks.enabled=false; 0.177.4 refuses that key
+//                         ("unknown configuration field `hooks.enabled`") and
+//                         no consultation started (2026-12-13). The feature
+//                         flag is accepted by both, and `codex -c
+//                         features.hooks=false features list` shows hooks off.
 //   agents.enabled=false  no sub-agent tools. Codex enables them by default and
 //                         --ignore-user-config keeps that default: on
 //                         2026-10-17 (codex 0.163) a consultant spawned a
@@ -151,6 +156,25 @@ const listDir = (dir) => {
   }
 };
 
+// A running Codex (desktop app, IDE extension) keeps its empty
+// .codex-provisioning-<id>.guard open, and the MXC launcher cannot put a deny
+// entry on a held file: every consultation then failed before its session
+// started with "CreateProcessSecurityEnvironment failed (HRESULT = 0x80070020)"
+// (codex 0.166.0, 2026-12-13; leaving that one entry out let the same profile
+// launch). Whether a guard is held cannot be told from here -- it opens for
+// reading and writing either way -- so every empty one is left out on Windows.
+// An empty file has nothing to read; one with content is still denied.
+/** @param {string} file */
+function heldGuard(file) {
+  if (process.platform !== 'win32' || !/^\.codex-provisioning-[^/]*\.guard$/.test(path.posix.basename(file))) return false;
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() && stat.size === 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The profile's filesystem table, as TOML: everything readable, the protected
  * roots not. The profile has no wildcard, so a `*` segment (jobs/<id>/home) is
@@ -193,7 +217,8 @@ export function filesystemPermissions() {
     if (executableEntry)
       return listDir(p)
         .filter((n) => n !== executableEntry)
-        .map((n) => `${p}/${n}`);
+        .map((n) => `${p}/${n}`)
+        .filter((q) => !heldGuard(q));
     const star = p.indexOf('/*/');
     // Codex on Windows creates a missing denied path as a directory before
     // applying its ACE, and the ACE outlives the run: an absent ~/.npmrc or
@@ -229,7 +254,7 @@ export function buildInvocation({ workdir, schemaPath, consultant, network = 'on
     `tools.web_search=${network !== 'off'}`,
     ...(network === 'off' ? ['-c', 'web_search="disabled"'] : mode === 'research' ? ['-c', 'web_search="live"'] : []),
     '-c',
-    'hooks.enabled=false',
+    'features.hooks=false',
     '-c',
     'agents.enabled=false',
     '-c',
