@@ -148,7 +148,7 @@ test('the consultant is launched with the restriction flags and none that widen 
     'the stub executable lives outside ~/.codex, so its credentials are denied as a directory',
   );
   assert.ok(codexArgs.includes('tools.web_search=true'));
-  assert.ok(codexArgs.includes('hooks.enabled=false'));
+  assert.ok(codexArgs.includes('features.hooks=false'));
   assert.ok(codexArgs.includes('shell_environment_policy.inherit="core"'));
   // inherit="none" strips the recursion marker from anything Codex launches
   // from its shell, so it has to be put back explicitly.
