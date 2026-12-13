@@ -26,7 +26,7 @@ test('the invocation pins the model, the schema and print-mode JSON', () => {
   assert.equal(inv.args[inv.args.indexOf('--model') + 1], DEFAULT_MODELS.antigravity);
   // The shipped default is still worth pinning somewhere -- sandboxEnv() clears
   // SEVERALLY_AGY_MODEL, so this reads the default and not the host's knob.
-  assert.equal(DEFAULT_MODELS.antigravity, 'gemini-4-argon-high');
+  assert.equal(DEFAULT_MODELS.antigravity, 'gemini-4-neon-high');
   assert.ok(/^--print-timeout$/.test(inv.args[inv.args.indexOf('--print-timeout')]));
   // agy's own timeout is deliberately longer than ours, so our SIGTERM lands
   // first and the failure is classified as a timeout rather than as a missing

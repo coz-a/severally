@@ -41,9 +41,9 @@ export const CLI_IDS = Object.freeze(['codex', 'claude-code', 'antigravity', 'op
 // The model each CLI's consultant runs when the operator defines none.
 /** @type {Readonly<Record<CliId, string>>} */
 export const DEFAULT_MODELS = Object.freeze({
-  codex: 'gpt-6.1-sol',
-  'claude-code': 'claude-opus-5-5',
-  antigravity: 'gemini-4-argon-high',
+  codex: 'gpt-6.3-astra',
+  'claude-code': 'claude-fable-5-2',
+  antigravity: 'gemini-4-neon-high',
   opencode: 'openrouter/deepseek/deepseek-v4.1-flash-1017#high',
 });
 

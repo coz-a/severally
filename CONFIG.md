@@ -49,8 +49,8 @@ to launch each CLI and whether it is on; `consultants` says who can be asked. Al
 the server reads no other top-level key.
 
 Without `consultants`, the server makes one consultant per CLI, named after the CLI, on its built-in model:
-`codex` → `gpt-6.1-sol` (effort `high`), `claude-code` → `claude-opus-5-5`,
-`antigravity` → `gemini-4-argon-high`, `opencode` → `openrouter/deepseek/deepseek-v4.1-flash-1017#high`.
+`codex` → `gpt-6.3-astra` (effort `high`), `claude-code` → `claude-fable-5-2`,
+`antigravity` → `gemini-4-neon-high`, `opencode` → `openrouter/deepseek/deepseek-v4.1-flash-1017#high`.
 OpenCode's `#high` selects the high effort variant; a bare trailing `#` explicitly selects no variant.
 With `consultants`, those are the whole list: the built-in ones are not added.
 
