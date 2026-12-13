@@ -71,3 +71,23 @@ test('a missing credential is reported rather than faked', () => {
   sandbox.cleanup();
   process.env.SEVERALLY_AGY_CRED_HOME = prev;
 });
+
+// agy 1.5.30 keeps the token in the OS keyring and leaves only an empty marker
+// in ~/.gemini; with that marker in the synthesised home it signs in from the
+// keyring (checked live on Windows, 2026-12-13).
+test('a keyring login is carried over by its session marker', () => {
+  const keyringHome = fs.mkdtempSync(path.join(os.tmpdir(), 'severally-keyring-'));
+  fs.mkdirSync(path.join(keyringHome, '.gemini'));
+  fs.writeFileSync(path.join(keyringHome, '.gemini', 'antigravity-unified-session'), '');
+  const prev = process.env.SEVERALLY_AGY_CRED_HOME;
+  process.env.SEVERALLY_AGY_CRED_HOME = keyringHome;
+  try {
+    const sandbox = prepareSandbox({ workdir: makeWorkdir() });
+    assert.equal(sandbox.credentials, 'keyring');
+    assert.equal(fs.statSync(path.join(sandbox.root, '.gemini', 'antigravity-unified-session')).size, 0);
+    assert.equal(fs.existsSync(path.join(sandbox.root, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')), false);
+    sandbox.cleanup();
+  } finally {
+    process.env.SEVERALLY_AGY_CRED_HOME = prev;
+  }
+});
